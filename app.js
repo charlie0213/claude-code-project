@@ -62,10 +62,21 @@ const mealRow = x => `<div class="check ${x.booked ? 'done' : ''}">${box(x.id, x
 const needBook = () => all('idea').filter(x => x.need || x.booked);
 const byOrder = (a, b) => (a.order ?? 1e15) - (b.order ?? 1e15) || a.at - b.at;
 const votes = x => Object.keys(x.votes || {}).length;
+// 成員：填過名字、打開過網站的人
+function register() {
+  if (!me || store.status !== 'online') return;
+  const id = 'mem-' + nameKey(me), x = store.items[id];
+  if (!x || Date.now() - x.at > 36e5) put(id, { t: 'member', title: me, at: Date.now() });
+}
+const ago = t => { const h = (Date.now() - t) / 36e5; return h < 1 ? '1 小時內看過' : h < 24 ? Math.floor(h) + ' 小時前看過' : Math.floor(h / 24) + ' 天前看過'; };
+function members() {
+  const seen = Object.fromEntries(all('member').map(x => [x.title, x.at]));
+  return [...new Set([me, ...people()].filter(Boolean))].map(n => ({ name: n, note: n === me ? '你' : seen[n] ? ago(seen[n]) : '' }));
+}
 // 留言提醒
 const forMe = x => !me || x.to === '大家' || x.to === me;
 const unread = () => all('msg').filter(x => forMe(x) && x.by !== me && !(me && x.read?.[nameKey(me)]));
-const people = () => [...new Set(Object.values(store.items).flatMap(x => [x?.by, x?.doneBy, x?.owner]).filter(n => n && !['預設', 'AI', '家人', me].includes(n)))];
+const people = () => [...new Set(Object.values(store.items).flatMap(x => [x?.by, x?.doneBy, x?.owner, x?.t === 'member' && x.title]).filter(n => n && !['預設', 'AI', '家人', me].includes(n)))];
 function msgCard(x) {
   const mine = me && x.by === me, seen = Object.values(x.read || {}), fresh = !mine && forMe(x) && !(me && x.read?.[nameKey(me)]);
   return `<div class="${fresh ? 'notice' : 'card'}"><p class="tag">${esc(x.by)} 給 ${esc(x.to)}</p><p style="white-space:pre-wrap">${esc(x.text)}</p>${seen.length ? `<p class="tag">${seen.map(esc).join('、')} 看過了</p>` : ''}
@@ -73,7 +84,7 @@ function msgCard(x) {
 }
 function msgSection() {
   const fresh = unread().sort((a, b) => b.at - a.at), rest = all('msg').filter(x => !fresh.some(f => f.id === x.id)).sort((a, b) => b.at - a.at);
-  return `${fresh.map(msgCard).join('')}${rest.length ? `<details style="margin:0 0 12px"><summary class="sub" style="min-height:44px;cursor:pointer">之前的留言（${rest.length}）</summary>${rest.map(msgCard).join('')}</details>` : ''}<button class="btn" data-a="msg" style="width:100%;margin-bottom:14px">提醒家人</button>`;
+  return `${fresh.map(msgCard).join('')}${rest.length ? `<details style="margin:0 0 12px"><summary class="sub" style="min-height:44px;cursor:pointer">之前的留言（${rest.length}）</summary>${rest.map(msgCard).join('')}</details>` : ''}<button class="btn" data-a="msg" style="width:100%;margin-bottom:8px">提醒家人</button>${store.shared ? `<p class="sub" style="margin-bottom:14px">成員（${members().length}）：${members().map(m => esc(m.name)).join('、') || '還沒有人'}　<button data-a="settings" style="color:var(--sky);min-height:32px">查看</button></p>` : ''}`;
 }
 
 const VIEWS = {
@@ -225,6 +236,7 @@ const FORMS = {
 function settings() {
   const link = store.key ? shareLink() : '';
   show(`<h3>設定</h3><form data-f="me"><label>你的名字（每個人要不一樣）<input name="name" value="${esc(me)}" required maxlength="20" autocomplete="nickname"></label><button class="btn main">儲存名字</button></form>
+    ${store.key ? `<h2>成員 <small>${members().length} 人</small></h2><div class="card list">${members().map(m => `<div class="check"><span class="grow">${esc(m.name)}</span><span class="tag">${m.note}</span></div>`).join('')}</div>` : ''}
     <h2>邀請家人</h2>${store.key ? `<p class="sub" style="margin-bottom:10px">拿到連結的人都能看和修改，只傳給家人。護照號碼、信用卡和訂位密碼不要放上來。</p><div class="row"><button class="btn main" data-a="share">分享連結</button><button class="btn" data-a="copy">複製連結</button></div><p class="sub" style="margin-top:10px">${esc(link)}</p>${pending() ? `<p class="sub">還有 ${pending()} 筆修改等待上傳</p>` : ''}` : '<p class="sub">接上資料庫後才能邀請家人，步驟寫在專案的 README。</p>'}
     <div class="row end" style="margin-top:14px"><button class="btn" data-a="close">關閉</button></div>`);
 }
@@ -300,7 +312,7 @@ $('#fab').addEventListener('click', () => { if (ui.tab === 'plan') show(FORMS.pl
 
 document.addEventListener('submit', async e => {
   e.preventDefault(); const f = e.target, v = Object.fromEntries(new FormData(f)), id = f.dataset.id, kind = f.dataset.f;
-  if (kind === 'me') { const was = me, now = v.name.trim(); if (!now) return toast('請填名字'); me = now; ls.set('me', me); if (was && was !== me) rename(was); sheet.close(); render(); return toast('名字存好了'); }
+  if (kind === 'me') { const was = me, now = v.name.trim(); if (!now) return toast('請填名字'); me = now; ls.set('me', me); if (was && was !== me) rename(was); register(); sheet.close(); render(); return toast('名字存好了'); }
   if (kind === 'pack') { const s = v.title.trim(); f.reset(); if (s) ACT.quick(s); return; }
   if (kind === 'join') { const k = keyFrom(v.link); return k ? enter(k) : toast('這個連結裡沒有旅程代碼，請家人重新複製一次'); }
   if (kind === 'msg') { const text = v.text.trim(); if (!text) return toast('請填內容'); put(uid(), { t: 'msg', to: v.to, text, title: text.slice(0, 80), ...stamp() }); sheet.close(); return toast('已留言'); }
@@ -334,6 +346,7 @@ document.addEventListener('submit', async e => {
 
 // 改名時，把自己的行李和投票一起帶過去
 function rename(was) {
+  if (nameKey(was) !== nameKey(me) && store.items['mem-' + nameKey(was)]) remove('mem-' + nameKey(was));
   for (const x of all('pack')) if (x.owner === was) put(x.id, { owner: me });
   const a = nameKey(was), b = nameKey(me);
   for (const x of all('idea')) if (x.votes?.[a]) put(x.id, a === b ? { ['votes/' + b]: me } : { ['votes/' + a]: null, ['votes/' + b]: me });
@@ -342,7 +355,7 @@ function rename(was) {
 /* ---------- 啟動 ---------- */
 function keyFrom(s) { const m = String(s).match(/[#&?]k=([A-Za-z0-9_-]+)/); const k = m ? m[1] : String(s).trim(); return validKey(k) ? k : ''; }
 function enter(key) { ls.set('tripKey', key); if (location.hash !== '#k=' + key) history.replaceState(null, '', '#k=' + key); open(key); if (!me) settings(); }
-store.onchange = () => { try { render(); } catch (err) { console.error(err); } };
+store.onchange = () => { try { register(); render(); } catch (err) { console.error(err); } };
 store.onerror = toast;
 
 const q = new URLSearchParams(location.search), shared = [q.get('s_title'), q.get('s_text'), q.get('s_url')].filter(Boolean);
