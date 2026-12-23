@@ -33,7 +33,7 @@ const STATUS = { local: '只存在這台手機', connecting: '連線中', online
 function render() {
   if (store.shared && !store.key) return welcome();
   $('#top').innerHTML = `<b>日本家族旅行</b><button data-a="settings"><i class="dot ${store.status}"></i>${STATUS[store.status]}</button>`;
-  $('#tabs').innerHTML = Object.entries(TABS).map(([k, v]) => `<button data-a="tab" data-v="${k}" ${ui.tab === k ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>${v}</button>`).join('');
+  $('#tabs').innerHTML = Object.entries(TABS).map(([k, v]) => `<button data-a="tab" data-v="${k}" ${ui.tab === k ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>${v}${k === 'home' && unread().length ? `<b style="color:var(--stamp)"> ●${unread().length}</b>` : ''}</button>`).join('');
   const add = { home: '丟資訊', plan: '加行程', idea: '丟資訊', list: ui.list === 'trip' && '加項目' }[ui.tab];
   $('#fab').hidden = !add; $('#fab').textContent = '＋ ' + add;
   const scroll = $('.chips')?.scrollLeft, old = $('#packin'), typed = old?.value, focused = old && document.activeElement === old;
@@ -62,6 +62,19 @@ const mealRow = x => `<div class="check ${x.booked ? 'done' : ''}">${box(x.id, x
 const needBook = () => all('idea').filter(x => x.need || x.booked);
 const byOrder = (a, b) => (a.order ?? 1e15) - (b.order ?? 1e15) || a.at - b.at;
 const votes = x => Object.keys(x.votes || {}).length;
+// 留言提醒
+const forMe = x => !me || x.to === '大家' || x.to === me;
+const unread = () => all('msg').filter(x => forMe(x) && x.by !== me && !(me && x.read?.[nameKey(me)]));
+const people = () => [...new Set(Object.values(store.items).flatMap(x => [x?.by, x?.doneBy, x?.owner]).filter(n => n && !['預設', 'AI', '家人', me].includes(n)))];
+function msgCard(x) {
+  const mine = me && x.by === me, seen = Object.values(x.read || {}), fresh = !mine && forMe(x) && !(me && x.read?.[nameKey(me)]);
+  return `<div class="${fresh ? 'notice' : 'card'}"><p class="tag">${esc(x.by)} 給 ${esc(x.to)}</p><p style="white-space:pre-wrap">${esc(x.text)}</p>${seen.length ? `<p class="tag">${seen.map(esc).join('、')} 看過了</p>` : ''}
+    <div class="links">${fresh ? `<button data-a="ack" data-id="${esc(x.id)}">知道了</button>` : ''}${mine ? '' : `<button data-a="reply" data-id="${esc(x.id)}">回覆</button>`}<button data-a="relay" data-id="${esc(x.id)}">傳到 LINE</button>${mine ? `<button data-a="del" data-id="${esc(x.id)}">刪除</button>` : ''}</div></div>`;
+}
+function msgSection() {
+  const fresh = unread().sort((a, b) => b.at - a.at), rest = all('msg').filter(x => !fresh.some(f => f.id === x.id)).sort((a, b) => b.at - a.at);
+  return `${fresh.map(msgCard).join('')}${rest.length ? `<details style="margin:0 0 12px"><summary class="sub" style="min-height:44px;cursor:pointer">之前的留言（${rest.length}）</summary>${rest.map(msgCard).join('')}</details>` : ''}<button class="btn" data-a="msg" style="width:100%;margin-bottom:14px">提醒家人</button>`;
+}
 
 const VIEWS = {
   home() {
@@ -71,6 +84,7 @@ const VIEWS = {
     const fresh = all('idea').sort((a, b) => b.at - a.at).slice(0, 3);
     return `${store.shared ? '' : '<div class="notice">目前是單機模式，家人還看不到你加的東西。接上資料庫後就會同步。</div>'}
       ${me ? '' : '<div class="notice">先填你的名字，家人才知道是誰加的。 <button data-a="settings">填名字</button></div>'}
+      ${msgSection()}
       <div class="sign"><div class="mid"><p class="sub">1/14（四）– 1/20（三）</p><p class="count">${left > 0 ? `還有 ${left} 天` : idx >= 0 ? `第 ${idx + 1} 天` : '旅程結束'}</p></div><div class="band"></div>
       <div class="ends"><span>東京</span><span>越後湯澤 1/18–19</span></div></div>
       <h2>票券與住宿 <small>${done}／${tickets.length} 已訂</small></h2>
@@ -193,6 +207,7 @@ const dayOpts = v => opt(DAYS.map(d => [d, `${md(d)}（${wd(d)}）${SNOW_DAYS.in
 const foot = id => `<div class="row end" style="margin-top:6px">${id ? `<button type="button" class="btn bad" data-a="del" data-id="${esc(id)}">刪除</button><span class="grow"></span>` : ''}<button type="button" class="btn" data-a="close">取消</button><button class="btn main">儲存</button></div>`;
 
 const FORMS = {
+  msg: (x = {}) => `<h3>提醒家人</h3><form data-f="msg"><label>給誰<select name="to">${opt([...new Set(['大家', ...people(), x.to || '大家'])].map(n => [n, n]), x.to || '大家')}</select></label><label>要說什麼<textarea name="text" required maxlength="500"></textarea></label><p class="sub" style="margin-bottom:10px">對方打開網站會看到，手機不會跳通知。急的話，送出後按「傳到 LINE」。</p>${foot('')}</form>`,
   raw: (x = {}, id = '') => `<h3>${id ? '修改資訊' : '丟資訊'}</h3><form data-f="raw" data-id="${esc(id)}"><label>連結、店名、想法，一次貼很多也可以<textarea name="text" maxlength="5000" style="min-height:140px">${esc(x.text)}</textarea></label>
     ${store.shared ? `<label>截圖或影片${x.pics ? `（已有 ${+x.pics} 張，重新選會取代）` : ''}<input type="file" name="files" accept="image/*,video/*" multiple></label><p class="sub" style="margin:-4px 0 12px">想讓 AI 看懂影片內容，就把影片存下來或螢幕錄影再選進來，會自動截成畫面。AI 看得到畫面和字幕，聽不到聲音。</p>` : ''}<p class="sub" id="busy" role="status"></p>${foot(id)}</form>`,
   plan: (x = {}, id = '') => `<h3>${id ? '修改行程' : '加行程'}</h3><form data-f="plan" data-id="${esc(id)}" data-idea="${esc(x.idea || '')}">
@@ -254,6 +269,10 @@ const ACT = {
   check(_, id) { const on = !store.items[id].done; ui.hit = on ? id : ''; put(id, { done: on || null, doneBy: on ? me || '家人' : null }); },
   book(_, id) { const on = !store.items[id].booked; ui.hit = on ? id : ''; put(id, { booked: on || null, need: true, bookedBy: on ? me || '家人' : null }); },
   vote(_, id) { if (!me) { toast('先填名字，家人才知道誰想去'); return settings(); } const k = nameKey(me); put(id, { ['votes/' + k]: store.items[id].votes?.[k] ? null : me }); },
+  msg() { if (!me) return settings(); show(FORMS.msg()); },
+  reply(_, id) { if (!me) return settings(); const by = store.items[id].by; show(FORMS.msg({ to: by === 'AI' ? '大家' : by })); },
+  ack(_, id) { if (!me) return settings(); put(id, { ['read/' + nameKey(me)]: me }); },
+  async relay(_, id) { const x = store.items[id], text = `${x.to === '大家' ? '' : x.to + '，'}${x.text}\n${store.key ? shareLink() : location.href}`; try { if (navigator.share) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); toast('已複製，貼到 LINE 傳出去'); } } catch { /* 使用者取消 */ } },
   box(v) { ui.box = v; ui.filter = ''; render(); }, inbox() { ui.box = 'raw'; ACT.tab('idea'); },
   async pics(_, id) {
     show('<h3>附上的畫面</h3><p class="sub" id="busy">讀取中</p>');
@@ -284,6 +303,7 @@ document.addEventListener('submit', async e => {
   if (kind === 'me') { const was = me, now = v.name.trim(); if (!now) return toast('請填名字'); me = now; ls.set('me', me); if (was && was !== me) rename(was); sheet.close(); render(); return toast('名字存好了'); }
   if (kind === 'pack') { const s = v.title.trim(); f.reset(); if (s) ACT.quick(s); return; }
   if (kind === 'join') { const k = keyFrom(v.link); return k ? enter(k) : toast('這個連結裡沒有旅程代碼，請家人重新複製一次'); }
+  if (kind === 'msg') { const text = v.text.trim(); if (!text) return toast('請填內容'); put(uid(), { t: 'msg', to: v.to, text, title: text.slice(0, 80), ...stamp() }); sheet.close(); return toast('已留言'); }
   if (kind === 'raw') {
     const files = [...(f.elements.files?.files || [])], text = v.text.trim() || (files.length || store.items[id]?.pics ? '（看附上的畫面）' : '');
     if (!text) return toast('請貼上內容，或選截圖、影片');
