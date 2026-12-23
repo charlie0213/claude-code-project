@@ -4,7 +4,8 @@
 // push 的格式：
 // { "ideas": [{ "title", "cat", "area", "note", "url", "need", "from": ["原始資訊 id"] }],
 //   "skip":  [{ "id": "原始資訊 id", "why": "為什麼不用整理" }],
-//   "replies": [{ "id": "給 AI 的留言 id", "text": "回覆內容" }] }
+//   "replies": [{ "id": "給 AI 的留言 id", "text": "回覆內容" }],
+//   "times": [{ "plan": "交通行程 id", "time": "18:12", "note": "18:12 上車、19:30 到", "from": "留言 id" }] }
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { DATABASE_URL } from '../config.js';
@@ -43,11 +44,11 @@ if (cmd === 'pull') {
     categories: CATS, areas: areaNames,
     waiting: Object.entries(raws).map(([id, x]) => ({ id, by: x.by, text: x.text, linkContent: x.hint || null, images: pics[id] || [] })),
     messages: Object.entries(asks).map(([id, x]) => ({ id, by: x.by, text: x.text })),
-    trip: Object.values(items).filter(x => (x.t === 'plan' || x.t === 'task') && x.title).map(x => ({ type: x.t, title: x.title, day: x.day, time: x.time, note: x.note, done: !!x.done })),
+    trip: Object.entries(items).filter(([, x]) => (x.t === 'plan' || x.t === 'task') && x.title).map(([id, x]) => ({ id, type: x.t, cat: x.cat, title: x.title, day: x.day, time: x.time, note: x.note, done: !!x.done })),
     existing: Object.values(items).filter(x => x.t === 'idea' && x.title).map(x => ({ title: x.title, area: x.area, url: x.url })),
   }, null, 2));
 } else if (cmd === 'push' && file) {
-  const { ideas = [], skip = [], replies = [] } = JSON.parse(readFileSync(file, 'utf8'));
+  const { ideas = [], skip = [], replies = [], times = [] } = JSON.parse(readFileSync(file, 'utf8'));
   const patch = {}, at = Date.now();
   ideas.forEach((x, i) => {
     const where = `第 ${i + 1} 筆「${x.title}」：`;
@@ -67,6 +68,15 @@ if (cmd === 'pull') {
     patch[`aimsg${at.toString(36)}${i}`] = { t: 'msg', to: asks[id].by, by: 'AI', at: at + i, text: text.trim(), title: text.trim().slice(0, 80) };
     patch[id + '/read/AI'] = 'AI';
   });
+  // 家人在留言裡告知班次時，只能填交通行程的時間和備註
+  times.forEach(({ plan, time, note, from }) => {
+    const p = items[plan];
+    if (p?.t !== 'plan' || p.cat !== 'move') die('只能改交通行程的時間：' + plan);
+    if (!asks[from]) die('時間必須來自一則給 AI 的留言');
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) die('時間格式要像 18:12');
+    patch[plan + '/time'] = time;
+    patch[plan + '/note'] = `${String(note || '').slice(0, 200)}（依 ${asks[from].by} 的留言填入）`;
+  });
   if (Object.keys(patch).length) await call('PATCH', patch);
-  console.log(`新增 ${ideas.length} 筆，略過 ${skip.length} 筆，回覆 ${replies.length} 則，還有 ${Object.keys(raws).filter(id => !patch[id + '/sorted']).length} 筆待整理`);
+  console.log(`新增 ${ideas.length} 筆，略過 ${skip.length} 筆，回覆 ${replies.length} 則，填入 ${times.length} 個時間，還有 ${Object.keys(raws).filter(id => !patch[id + '/sorted']).length} 筆待整理`);
 } else die('用法：pull 或 push 結果.json');
