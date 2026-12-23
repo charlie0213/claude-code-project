@@ -46,7 +46,7 @@ if (cmd === 'pull') {
     categories: CATS, areas: areaNames,
     waiting: Object.entries(raws).map(([id, x]) => ({ id, by: x.by, text: x.text, linkContent: x.hint || null, images: pics[id] || [] })),
     messages: Object.entries(asks).map(([id, x]) => ({ id, by: x.by, text: x.text })),
-    trip: Object.entries(items).filter(([, x]) => ['plan', 'task', 'idea', 'pack'].includes(x.t) && x.title).map(([id, { from, image, votes, at, by, ...x }]) => ({ id, ...x })),
+    trip: Object.entries(items).filter(([, x]) => ['plan', 'task', 'idea', 'pack', 'info'].includes(x.t) && x.title).map(([id, { from, image, votes, at, by, ...x }]) => ({ id, ...x })),
     existing: Object.values(items).filter(x => x.t === 'idea' && x.title).map(x => ({ title: x.title, area: x.area, url: x.url })),
   }, null, 2));
 } else if (cmd === 'push' && file) {
@@ -70,7 +70,7 @@ if (cmd === 'pull') {
     patch[`aimsg${at.toString(36)}${i}`] = { t: 'msg', to: asks[id].by, by: 'AI', at: at + i, text: text.trim(), title: text.trim().slice(0, 80) };
     patch[id + '/read/AI'] = 'AI';
   });
-  const TYPES = ['plan', 'task', 'idea', 'pack'], backup = {};
+  const TYPES = ['plan', 'task', 'idea', 'pack', 'info'], backup = {};
   const text = (n = 200) => v => v === null || (typeof v === 'string' && v.length <= n), flag = v => v === null || v === true;
   const FIELDS = { title: v => typeof v === 'string' && !!v.trim() && v.length <= 160, note: text(1000), place: text(120), area: text(30), group: text(20), owner: text(20), url: v => v === null || /^https?:\/\/[^\s"<>]+$/.test(v),
     day: v => /^2027-01-(1[4-9]|20)$/.test(v), time: v => v === null || /^([01]\d|2[0-3]):[0-5]\d$/.test(v), cat: v => v === 'move' || !!CATS[v], need: flag, done: flag, booked: flag };

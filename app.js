@@ -16,7 +16,7 @@ const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)
 const mapUrl = q => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q);
 const ext = (u, text) => `<a href="${esc(u)}" target="_blank" rel="noopener">${text}</a>`;
 
-const ui = { tab: 'home', day: DAYS.includes(today()) ? today() : DAYS[0], by: 'cat', filter: '', leg: 0, list: 'trip', box: 'raw', who: '', spot: 'slope', hit: '' };
+const ui = { tab: 'home', day: DAYS.includes(today()) ? today() : DAYS[0], by: 'cat', filter: '', leg: 0, list: 'trip', box: 'info', who: '', spot: 'slope', hit: '' };
 let me = ls.get('me') || '';
 // 用名字認人：同一個人換手機或從主畫面打開，行李和投票都還在
 const nameKey = n => n.trim().replace(/[.#$[\]\/\x00-\x1f\x7f]/g, '_') || '_';
@@ -27,7 +27,7 @@ const ICON = {
   home: '<path d="M3 11l9-7 9 7M5 10v10h14V10"/>', plan: '<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><path d="M6 7v10M12 5h8M12 12h8M12 19h8"/>',
   idea: '<path d="M6 3h12v18l-6-5-6 5z"/>', list: '<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>', snow: '<path d="M12 2v20M3.5 7l17 10M20.5 7l-17 10"/>',
 };
-const TABS = { home: '首頁', plan: '行程', idea: '收藏', list: '清單', snow: '雪況' };
+const TABS = { home: '首頁', plan: '行程', idea: '資訊', list: '清單', snow: '雪況' };
 const STATUS = { local: '只存在這台手機', connecting: '連線中', online: '全家同步中', offline: '離線，連上後補傳', denied: '沒有讀取權限' };
 
 function render() {
@@ -115,8 +115,9 @@ const VIEWS = {
   },
   idea() {
     const raws = all('raw'), wait = raws.filter(x => !x.sorted).length;
-    const seg = `<div class="days">${[['raw', `待整理 ${wait}`], ['sorted', `整理好 ${all('idea').length}`]].map(([k, n]) => `<button data-a="box" data-v="${k}" aria-pressed="${ui.box === k}" style="font-size:1rem;font-weight:600">${n}</button>`).join('')}</div>`;
+    const seg = `<div class="days">${[['info', '實用資訊'], ['sorted', `影片網站 ${all('idea').length}`], ['raw', `待整理 ${wait}`]].map(([k, n]) => `<button data-a="box" data-v="${k}" aria-pressed="${ui.box === k}" style="font-size:1rem;font-weight:600">${n}</button>`).join('')}</div>`;
     if (ui.box === 'raw') return seg + rawView(raws);
+    if (ui.box === 'info') return seg + infoView();
     const list = all('idea'), field = ui.by === 'cat' ? 'cat' : 'area';
     const name = x => field === 'cat' ? (CATS[x.cat] || '其他') : (x.area || '未分區');
     const order = field === 'cat' ? Object.values(CATS) : [...areaNames, '未分區'];
@@ -131,8 +132,9 @@ const VIEWS = {
     if (ui.list === 'pack') return seg + packView();
     const tasks = all('task'), meals = needBook();
     const names = [...new Set([...GROUPS, ...tasks.map(x => x.group || '其他')])];
-    return seg + names.map(g => {
-      const xs = tasks.filter(x => (x.group || '其他') === g).sort(byOrder), ms = g === '餐廳訂位' ? meals : [];
+    const open = g => tasks.some(x => (x.group || '其他') === g && !x.done) || (g === '餐廳訂位' && meals.some(x => !x.booked));
+    return seg + [...names.filter(open), ...names.filter(g => !open(g))].map(g => {
+      const xs = tasks.filter(x => (x.group || '其他') === g).sort((a, b) => !!a.done - !!b.done || byOrder(a, b)), ms = g === '餐廳訂位' ? [...meals].sort((a, b) => !!a.booked - !!b.booked) : [];
       if (!xs.length && !ms.length) return g === '餐廳訂位' ? '<h2>餐廳訂位</h2><div class="card sub">在整理好的收藏裡勾「需要訂位」的店會出現在這裡。</div>' : '';
       return `<h2>${esc(g)} <small>${xs.filter(x => x.done).length + ms.filter(x => x.booked).length}／${xs.length + ms.length}</small></h2><div class="card list">${ms.map(mealRow).join('')}${xs.map(taskRow).join('')}</div>`;
     }).join('');
@@ -151,11 +153,17 @@ function rawCard(x) {
   return `<article class="card"><p style="white-space:pre-wrap">${esc(x.text)}</p>${x.hint ? `<details style="margin-top:8px"><summary class="sub" style="min-height:32px;cursor:pointer">✓ 已讀到連結內容</summary><p class="sub" style="white-space:pre-wrap">${esc(x.hint)}</p></details>` : reading.has(x.id) ? '<p class="sub">正在讀連結內容</p>' : urls.length && !x.pics && !x.sorted ? '<p class="sub">讀不到這個連結的內容。按「修改」補上截圖、影片或幾句說明，AI 才看得懂。</p>' : ''}<p class="tag">${esc(x.by)} 丟的${x.sorted ? '・已整理' : ''}${x.why ? '・' + esc(x.why) : ''}</p>
     <div class="links">${urls.slice(0, 5).map(u => ext(u, '開啟 ' + esc(media(u).name))).join('')}${x.sorted ? '' : `<button data-a="self" data-id="${esc(x.id)}">自己整理</button>`}${x.pics ? `<button data-a="pics" data-id="${esc(x.id)}">看 ${+x.pics} 張畫面</button>` : ''}<button data-a="edit" data-id="${esc(x.id)}">修改</button></div></article>`;
 }
+const INFO_GROUPS = ['交通', '住宿', '吃喝玩樂', '滑雪', '入境購物', '其他'];
+function infoView() {
+  const list = all('info').sort(byOrder), names = [...new Set([...INFO_GROUPS, ...list.map(x => x.group || '其他')])];
+  if (!list.length) return '<div class="card sub">查到的車班、住宿、票價等資訊會放在這裡。</div>';
+  return names.map(g => { const xs = list.filter(x => (x.group || '其他') === g); return xs.length ? `<h2>${esc(g)}</h2>${xs.map(x => { const u = safeUrl(x.url); return `<div class="card"><button class="title" data-a="edit" data-id="${esc(x.id)}">${esc(x.title)}</button><p style="white-space:pre-wrap">${esc(x.note)}</p>${u ? `<div class="links">${ext(u, '資料來源')}</div>` : ''}</div>`; }).join('')}` : ''; }).join('');
+}
 function packView() {
   if (!me) return '<div class="card"><p>先填你的名字，才能有自己的行李清單。</p><button class="btn main" style="margin-top:12px" data-a="settings">填名字</button></div>';
   const packs = all('pack'), people = [me, ...new Set(packs.map(x => x.owner).filter(o => o && o !== me))];
   const who = people.includes(ui.who) ? ui.who : me, mine = who === me;
-  const xs = packs.filter(x => x.owner === who).sort((a, b) => a.at - b.at), left = PACK_IDEAS.filter(n => !xs.some(x => x.title === n));
+  const xs = packs.filter(x => x.owner === who).sort((a, b) => !!a.done - !!b.done || a.at - b.at), left = PACK_IDEAS.filter(n => !xs.some(x => x.title === n));
   return `${people.length > 1 ? `<div class="chips">${people.map(p => `<button data-a="who" data-v="${esc(p)}" aria-pressed="${p === who}">${p === me ? '我的' : esc(p)}</button>`).join('')}</div>` : ''}
     <h2>${mine ? '我的行李' : esc(who) + ' 的行李'} <small>${xs.filter(x => x.done).length}／${xs.length} 已收好</small></h2>
     ${mine ? '<form data-f="pack" class="row" style="flex-wrap:nowrap;margin-bottom:12px"><input id="packin" name="title" class="grow" style="margin:0" placeholder="我要帶的東西" aria-label="我要帶的東西" required maxlength="80" autocomplete="off"><button class="btn main" style="flex:none">加入</button></form>' : ''}
@@ -233,6 +241,7 @@ const dayOpts = v => opt(DAYS.map(d => [d, `${md(d)}（${wd(d)}）${SNOW_DAYS.in
 const foot = id => `<div class="row end" style="margin-top:6px">${id ? `<button type="button" class="btn bad" data-a="del" data-id="${esc(id)}">刪除</button><span class="grow"></span>` : ''}<button type="button" class="btn" data-a="close">取消</button><button class="btn main">儲存</button></div>`;
 
 const FORMS = {
+  info: (x = {}, id = '') => `<h3>修改資訊</h3><form data-f="info" data-id="${esc(id)}"><label>標題<input name="title" value="${esc(x.title)}" required maxlength="160"></label><label>分類<select name="group">${opt(INFO_GROUPS.map(g => [g, g]), x.group || '其他')}</select></label><label>內容<textarea name="note" maxlength="1000" style="min-height:160px">${esc(x.note)}</textarea></label><label>來源連結<input name="url" inputmode="url" value="${esc(x.url)}"></label>${foot(id)}</form>`,
   msg: (x = {}) => `<h3>留言</h3><form data-f="msg"><label>給誰<select name="to">${opt([...new Set(['大家', 'AI', ...people(), x.to || '大家'])].map(n => [n, n === 'AI' ? 'AI 助理' : n]), x.to || '大家')}</select></label><label>要說什麼<textarea name="text" required maxlength="500"></textarea></label><p class="sub" style="margin-bottom:10px">給家人：對方打開網站會看到，手機不會跳通知，急的話按「傳到 LINE」。給 AI 助理：大約每小時處理一次。</p>${foot('')}</form>`,
   raw: (x = {}, id = '') => `<h3>${id ? '修改資訊' : '丟資訊'}</h3><form data-f="raw" data-id="${esc(id)}"><label>連結、店名、想法，一次貼很多也可以<textarea name="text" maxlength="5000" style="min-height:140px">${esc(x.text)}</textarea></label>
     ${store.shared ? `<label>截圖或影片${x.pics ? `（已有 ${+x.pics} 張，重新選會取代）` : ''}<input type="file" name="files" accept="image/*,video/*" multiple></label><p class="sub" style="margin:-4px 0 12px">想讓 AI 看懂影片內容，就把影片存下來或螢幕錄影再選進來，會自動截成畫面。AI 看得到畫面和字幕，聽不到聲音。</p>` : ''}<p class="sub" id="busy" role="status"></p>${foot(id)}</form>`,
@@ -351,6 +360,7 @@ document.addEventListener('submit', async e => {
   if (kind !== 'idea' && v.url && !link) return toast('連結格式不對');
   const nul = s => (s || '').trim() || null;
   const data = kind === 'plan' ? { title, day: v.day, time: nul(v.time), place: nul(v.place), note: nul(v.note), url: link || null }
+    : kind === 'info' ? { title, group: v.group, note: nul(v.note), url: link || null }
     : kind === 'task' ? { title, group: v.group, note: nul(v.note), url: link || null }
     : { title, url: splitText(v.url).url || null, cat: v.cat, area: nul(v.area), note: nul(v.note), image: safeUrl(v.image) || null, need: v.need ? true : null, ...(v.need ? {} : { booked: null, bookedBy: null }) };
   if (id) put(id, data); else put(uid(), { t: kind, ...data, ...(f.dataset.idea ? { idea: f.dataset.idea } : {}), ...(f.dataset.raw ? { from: { [f.dataset.raw]: true } } : {}), ...stamp() });
