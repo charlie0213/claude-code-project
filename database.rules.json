@@ -1,0 +1,10 @@
+{
+  "rules": {
+    "trips": {
+      "$trip": {
+        ".read": "$trip.length >= 20",
+        ".write": "$trip.length >= 20"
+      }
+    }
+  }
+}

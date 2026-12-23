@@ -1,0 +1,98 @@
+/* 配色取自跑上越新幹線的 E7 系：天藍、銅、象牙白；完成＝朱印 */
+:root{
+  --bg:#eef3f7;--card:#fff;--ink:#16304f;--sub:#566a80;--line:#d3dde6;--sky:#2673ad;--sky-soft:#dcebf6;
+  --copper:#9a5a2b;--copper-soft:#f5e8dd;--stamp:#c9302c;--bar:#16304f;--on-bar:#fff;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0d1722;--card:#162433;--ink:#e6eef6;--sub:#9db0c3;--line:#2a3c4f;--sky:#76b8e8;--sky-soft:#1b3850;
+  --copper:#e0a679;--copper-soft:#3a2a1f;--stamp:#ff7a70;--bar:#0a121b;--on-bar:#fff;color-scheme:dark}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;
+  padding-bottom:calc(150px + env(safe-area-inset-bottom));overflow-wrap:anywhere}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;padding:0;text-align:inherit}
+a{color:var(--sky)}
+:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
+h2{font-size:1.1rem;margin:26px 0 10px;display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+h2 small{font-weight:400;font-size:.85rem;color:var(--sub);font-variant-numeric:tabular-nums}
+p{margin:0}
+.sub{color:var(--sub);font-size:.88rem}
+#top{background:var(--bar);color:var(--on-bar);padding:calc(10px + env(safe-area-inset-top)) 16px 10px;display:flex;justify-content:space-between;align-items:center;gap:10px;position:sticky;top:0;z-index:5}
+#top b{font-size:1.05rem}
+#top button{min-height:44px;padding:0 4px;display:flex;gap:8px;align-items:center;font-size:.88rem;white-space:nowrap}
+.dot{width:9px;height:9px;border-radius:50%;background:#f0b44c}.dot.online{background:#5fd39a}.dot.denied{background:#ff7a70}
+main{max-width:680px;margin:auto;padding:16px}
+#tabs{position:fixed;inset:auto 0 0;background:var(--card);border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom);z-index:5}
+#tabs button{flex:1;max-width:136px;min-height:60px;text-align:center;font-size:.78rem;color:var(--sub);border-top:3px solid transparent}
+#tabs svg{display:block;margin:0 auto 2px;width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#tabs [aria-current]{color:var(--sky);border-color:var(--sky);font-weight:600}
+#fab{position:fixed;right:max(16px,calc(50vw - 324px));bottom:calc(76px + env(safe-area-inset-bottom));background:var(--sky);color:#fff;border-radius:28px;min-height:54px;padding:0 22px;font-weight:600;box-shadow:0 4px 14px #0004;z-index:4}
+@media (prefers-color-scheme:dark){#fab,.btn.main{color:#0d1722!important}}
+.card{background:var(--card);border-radius:12px;padding:14px 16px;margin-bottom:10px}
+.notice{background:var(--copper-soft);color:var(--copper);border-radius:12px;padding:12px 16px;margin-bottom:12px;font-size:.92rem}
+.notice button{text-decoration:underline;min-height:32px;font-weight:600}
+.btn{border:1px solid var(--line);border-radius:10px;min-height:46px;padding:0 16px;background:var(--card);text-align:center;font-weight:600}
+.btn.main{background:var(--sky);border-color:var(--sky);color:#fff}.btn.bad{color:var(--stamp)}
+.btn:disabled{opacity:.55}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.row.end{justify-content:flex-end}
+.grow{flex:1;min-width:0}
+
+/* 車站站名牌 */
+.sign{background:var(--card);border-radius:12px;overflow:hidden;margin-bottom:18px;text-align:center}
+.sign .mid{padding:14px 12px 10px}
+.sign .big{font-size:2.1rem;font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums}
+.sign .band{height:14px;background:var(--sky);position:relative}
+.sign .band::after{content:"";position:absolute;left:50%;top:0;width:14px;height:14px;margin-left:-7px;background:var(--copper)}
+.sign .ends{display:flex;justify-content:space-between}
+.sign .ends button,.sign .ends span{min-height:44px;padding:0 16px;display:flex;align-items:center;font-size:.92rem;font-variant-numeric:tabular-nums}
+.days{display:flex;gap:6px;margin-bottom:12px}
+.days button{flex:1;min-width:0;text-align:center;border-radius:10px;padding:7px 0;min-height:52px;background:var(--card);font-size:.76rem;color:var(--sub);line-height:1.3}
+.days b{display:block;font-size:1.08rem;color:var(--ink);font-variant-numeric:tabular-nums}
+.days [aria-pressed=true]{background:var(--sky-soft);color:var(--sky)}.days [aria-pressed=true] b{color:var(--sky)}
+/* 路線圖 */
+.line{list-style:none;margin:0;padding:0}
+.line li{position:relative;padding:0 0 12px 30px}
+.line li::before{content:"";position:absolute;left:9px;top:0;bottom:0;width:5px;background:var(--sky)}
+.line li:first-child::before{top:20px}.line li:last-child::before{bottom:auto;height:20px}.line li:only-child::before{display:none}
+.line li::after{content:"";position:absolute;left:3px;top:13px;width:17px;height:17px;border-radius:50%;background:var(--card);border:4px solid var(--sky);box-sizing:border-box}
+.line .card{margin:0}
+.title{font-weight:600;display:block;width:100%;min-height:28px}
+.time{color:var(--copper);font-weight:700;font-variant-numeric:tabular-nums;margin-right:8px}
+.links{display:flex;gap:6px 16px;flex-wrap:wrap;font-size:.9rem;margin-top:4px}
+.links a,.links button{min-height:36px;display:inline-flex;align-items:center;color:var(--sky);text-decoration:none;font-weight:500}
+/* 勾選＝蓋章 */
+.check{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)}
+.check:first-child{border-top:0}
+.box{flex:none;width:44px;height:44px;margin:-4px 0;display:grid;place-items:center}
+.box i{width:32px;height:32px;border-radius:50%;border:2px solid var(--sub);display:grid;place-items:center;font-style:normal;font-weight:700;font-size:1rem;color:transparent}
+.box[aria-checked=true] i{border:2.5px solid var(--stamp);color:var(--stamp);transform:rotate(-10deg)}
+@media (prefers-reduced-motion:no-preference){.box[aria-checked=true].hit i{animation:hit .22s ease-out}@keyframes hit{from{transform:scale(1.7) rotate(-10deg);opacity:.2}}}
+.done .title{color:var(--sub);font-weight:400}
+.list{padding:4px 14px}
+.meter{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin-top:10px}.meter i{display:block;height:100%;background:var(--stamp)}
+.count{font-size:2.6rem;font-weight:700;line-height:1.15;font-variant-numeric:tabular-nums}
+.chips{display:flex;gap:8px;overflow-x:auto;margin:0 -16px 12px;padding:2px 16px;scrollbar-width:none}
+.chips button{flex:none;border-radius:20px;min-height:40px;padding:0 15px;background:var(--card);border:1px solid var(--line);font-size:.92rem}
+.chips [aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.idea{padding:0;overflow:hidden}.idea .in{padding:12px 16px 8px}
+.thumb{position:relative;display:block;width:100%;aspect-ratio:16/9;background:var(--sky-soft)}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.thumb span{position:absolute;left:12px;bottom:12px;background:#000b;color:#fff;border-radius:18px;padding:5px 14px;font-size:.88rem}
+.tag{font-size:.8rem;color:var(--sub)}
+.vote[aria-pressed=true]{color:var(--stamp)!important;font-weight:700!important}
+table{width:100%;border-collapse:collapse;font-size:.92rem;font-variant-numeric:tabular-nums}
+th,td{padding:9px 4px;text-align:right;border-top:1px solid var(--line);white-space:nowrap}th{font-weight:400;color:var(--sub);font-size:.82rem;border:0}
+th:first-child,td:first-child{text-align:left}tr.trip{background:var(--sky-soft)}tr.trip td:first-child{font-weight:700}
+dialog{border:0;padding:0;background:var(--bg);color:var(--ink);width:100%;max-width:560px;max-height:92dvh;margin:auto auto 0;border-radius:18px 18px 0 0;overflow-y:auto}
+dialog::backdrop{background:#0008}
+@media (min-width:640px){dialog{margin:auto;border-radius:18px}}
+.pad{padding:18px 18px calc(18px + env(safe-area-inset-bottom))}
+.pad h3{margin:0 0 12px;font-size:1.2rem}
+label{display:block;font-size:.88rem;color:var(--sub);margin-bottom:12px}
+input:not([type=checkbox]),select,textarea{display:block;width:100%;min-height:48px;padding:10px 12px;margin-top:4px;border:1px solid var(--line);border-radius:10px;background:var(--card);font-size:16px;color:var(--ink)}
+textarea{min-height:76px;resize:vertical}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.inline{display:flex;align-items:center;gap:10px;color:var(--ink);font-size:1rem;min-height:44px}.inline input{width:22px;height:22px;accent-color:var(--sky)}
+iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:10px;background:#000}iframe.tall{aspect-ratio:9/16;max-height:68dvh}
+#toast{position:fixed;left:16px;right:16px;bottom:calc(142px + env(safe-area-inset-bottom));margin:auto;width:fit-content;max-width:calc(100% - 32px);background:var(--ink);color:var(--bg);border-radius:10px;padding:11px 18px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9}
+#toast.on{opacity:1}
