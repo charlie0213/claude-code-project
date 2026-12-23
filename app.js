@@ -16,7 +16,7 @@ const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)
 const mapUrl = q => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q);
 const ext = (u, text) => `<a href="${esc(u)}" target="_blank" rel="noopener">${text}</a>`;
 
-const ui = { tab: 'home', day: DAYS.includes(today()) ? today() : DAYS[0], by: 'cat', filter: '', list: 'trip', box: 'raw', who: '', spot: 'slope', hit: '' };
+const ui = { tab: 'home', day: DAYS.includes(today()) ? today() : DAYS[0], by: 'cat', filter: '', leg: 0, list: 'trip', box: 'raw', who: '', spot: 'slope', hit: '' };
 let me = ls.get('me') || '';
 // 用名字認人：同一個人換手機或從主畫面打開，行李和投票都還在
 const nameKey = n => n.trim().replace(/[.#$[\]\/\x00-\x1f\x7f]/g, '_') || '_';
@@ -111,7 +111,7 @@ const VIEWS = {
     const end = (j, l) => DAYS[j] ? `<button data-a="day" data-v="${DAYS[j]}">${l < 0 ? '‹ ' : ''}${md(DAYS[j])}${l > 0 ? ' ›' : ''}</button>` : '<span></span>';
     return `<div class="days">${DAYS.map(x => `<button data-a="day" data-v="${x}" aria-pressed="${x === d}"><b>${+x.slice(8)}</b>${wd(x)}</button>`).join('')}</div>
       <div class="sign"><div class="mid"><p class="big">${md(d)}（${wd(d)}）</p><p class="sub">第 ${i + 1} 天・${SNOW_DAYS.includes(d) ? '越後湯澤' : '東京'}</p></div><div class="band"></div><div class="ends">${end(i - 1, -1)}${end(i + 1, 1)}</div></div>
-      ${rows.length ? `<ol class="line">${rows.map(planRow).join('')}</ol>` : '<div class="card sub">這天還沒有安排。可以直接加，或從收藏排進來。</div>'}`;
+      ${rows.length ? `<ol class="line">${rows.map(planRow).join('')}</ol>` : '<div class="card sub">這天還沒有安排。可以直接加，或從收藏排進來。</div>'}${dayMap(d, rows)}`;
   },
   idea() {
     const raws = all('raw'), wait = raws.filter(x => !x.sorted).length;
@@ -161,6 +161,19 @@ function packView() {
     ${mine ? '<form data-f="pack" class="row" style="flex-wrap:nowrap;margin-bottom:12px"><input id="packin" name="title" class="grow" style="margin:0" placeholder="我要帶的東西" aria-label="我要帶的東西" required maxlength="80" autocomplete="off"><button class="btn main" style="flex:none">加入</button></form>' : ''}
     ${xs.length ? `<div class="card list">${xs.map(x => `<div class="check ${x.done ? 'done' : ''}">${mine ? box(x.id, x.done, x.title) : `<span class="tag" style="width:44px">${x.done ? '已收' : '未收'}</span>`}<span class="title grow">${esc(x.title)}</span>${mine ? `<button class="box sub" data-a="unpack" data-id="${esc(x.id)}" aria-label="移除 ${esc(x.title)}">✕</button>` : ''}</div>`).join('')}</div>` : ''}
     ${mine && left.length ? `<p class="sub" style="margin:16px 0 8px">常見的東西，點一下就加入</p><div class="chips" style="flex-wrap:wrap">${left.map(n => `<button data-a="quick" data-v="${n}">＋ ${n}</button>`).join('')}</div>` : ''}`;
+}
+// 地圖：前一晚的住宿 → 當天每個有地點的行程，一段一段看
+const isAirport = s => /成田|羽田|機場|空港/.test(s);
+function dayMap(d, rows) {
+  const before = all('plan').filter(x => x.cat === 'stay' && x.place && x.day < d).sort((a, b) => a.day.localeCompare(b.day) || a.at - b.at).at(-1);
+  const stops = [before, ...rows].filter(x => x?.place).map(x => x.place).filter((p, i, a) => p !== a[i - 1]);
+  if (!stops.length) return '';
+  const legs = stops.slice(1).map((to, i) => [stops[i], to]);
+  const n = ui.leg < legs.length ? ui.leg : 0, [from, to] = legs[n] || [null, stops[0]];
+  const q = encodeURIComponent, src = 'https://maps.google.com/maps?hl=zh-TW&output=embed&' + (from ? `saddr=${q(from)}&daddr=${q(to)}&dirflg=r` : `q=${q(to)}`);
+  const nav = from ? `https://www.google.com/maps/dir/?api=1&origin=${q(from)}&destination=${q(to)}&travelmode=${isAirport(from + to) || /駅|東京都|湯沢/.test(from + to) ? 'transit' : 'walking'}` : mapUrl(to);
+  return `<h2>這天的地圖</h2>${legs.length ? `<div class="card list">${legs.map(([a, b], i) => `<div class="check"><button class="grow ${i === n ? 'title' : ''}" data-a="leg" data-v="${i}" aria-pressed="${i === n}">${i === n ? '▶ ' : ''}${esc(a)} → ${esc(b)}</button></div>`).join('')}</div>` : ''}
+    <iframe class="map" src="${esc(src)}" title="地圖" loading="lazy"></iframe><div class="links">${ext(nav, from ? '用 Google 地圖看路線' : '用 Google 地圖打開')}</div>`;
 }
 function planRow(x) {
   const task = x.task && store.items[x.task], idea = x.idea && store.items[x.idea], u = safeUrl(x.url || idea?.url);
@@ -276,7 +289,7 @@ async function saveRaw(id, text) {
 const stamp = () => ({ by: me || '家人', at: Date.now() });
 const ACT = {
   tab(v) { ui.tab = v; sheet.close(); render(); scrollTo(0, 0); if (v === 'snow') loadSnow(); },
-  day(v) { ui.day = v; render(); }, by() { ui.by = ui.by === 'cat' ? 'area' : 'cat'; ui.filter = ''; render(); }, filter(v) { ui.filter = v; render(); }, spot(v) { ui.spot = v; render(); },
+  day(v) { ui.day = v; ui.leg = 0; render(); }, leg(v) { ui.leg = +v; render(); }, by() { ui.by = ui.by === 'cat' ? 'area' : 'cat'; ui.filter = ''; render(); }, filter(v) { ui.filter = v; render(); }, spot(v) { ui.spot = v; render(); },
   snow() { loadSnow(true); }, settings, close() { sheet.close(); },
   check(_, id) { const on = !store.items[id].done; ui.hit = on ? id : ''; put(id, { done: on || null, doneBy: on ? me || '家人' : null }); },
   book(_, id) { const on = !store.items[id].booked; ui.hit = on ? id : ''; put(id, { booked: on || null, need: true, bookedBy: on ? me || '家人' : null }); },
