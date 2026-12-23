@@ -84,7 +84,7 @@ function msgCard(x) {
 }
 function msgSection() {
   const fresh = unread().sort((a, b) => b.at - a.at), rest = all('msg').filter(x => !fresh.some(f => f.id === x.id)).sort((a, b) => b.at - a.at);
-  return `${fresh.map(msgCard).join('')}${rest.length ? `<details style="margin:0 0 12px"><summary class="sub" style="min-height:44px;cursor:pointer">之前的留言（${rest.length}）</summary>${rest.map(msgCard).join('')}</details>` : ''}<button class="btn" data-a="msg" style="width:100%;margin-bottom:8px">提醒家人</button>${store.shared ? `<p class="sub" style="margin-bottom:14px">成員（${members().length}）：${members().map(m => esc(m.name)).join('、') || '還沒有人'}　<button data-a="settings" style="color:var(--sky);min-height:32px">查看</button></p>` : ''}`;
+  return `${fresh.map(msgCard).join('')}${rest.length ? `<details style="margin:0 0 12px"><summary class="sub" style="min-height:44px;cursor:pointer">之前的留言（${rest.length}）</summary>${rest.map(msgCard).join('')}</details>` : ''}<button class="btn" data-a="msg" style="width:100%;margin-bottom:8px">提醒家人</button><button class="btn" data-a="ask" style="width:100%;margin-bottom:8px">留言給 AI 助理</button>${store.shared ? `<p class="sub" style="margin-bottom:14px">成員（${members().length}）：${members().map(m => esc(m.name)).join('、') || '還沒有人'}　<button data-a="settings" style="color:var(--sky);min-height:32px">查看</button></p>` : ''}`;
 }
 
 const VIEWS = {
@@ -218,7 +218,7 @@ const dayOpts = v => opt(DAYS.map(d => [d, `${md(d)}（${wd(d)}）${SNOW_DAYS.in
 const foot = id => `<div class="row end" style="margin-top:6px">${id ? `<button type="button" class="btn bad" data-a="del" data-id="${esc(id)}">刪除</button><span class="grow"></span>` : ''}<button type="button" class="btn" data-a="close">取消</button><button class="btn main">儲存</button></div>`;
 
 const FORMS = {
-  msg: (x = {}) => `<h3>提醒家人</h3><form data-f="msg"><label>給誰<select name="to">${opt([...new Set(['大家', ...people(), x.to || '大家'])].map(n => [n, n]), x.to || '大家')}</select></label><label>要說什麼<textarea name="text" required maxlength="500"></textarea></label><p class="sub" style="margin-bottom:10px">對方打開網站會看到，手機不會跳通知。急的話，送出後按「傳到 LINE」。</p>${foot('')}</form>`,
+  msg: (x = {}) => `<h3>留言</h3><form data-f="msg"><label>給誰<select name="to">${opt([...new Set(['大家', 'AI', ...people(), x.to || '大家'])].map(n => [n, n === 'AI' ? 'AI 助理' : n]), x.to || '大家')}</select></label><label>要說什麼<textarea name="text" required maxlength="500"></textarea></label><p class="sub" style="margin-bottom:10px">給家人：對方打開網站會看到，手機不會跳通知，急的話按「傳到 LINE」。給 AI 助理：每天晚上 9:48 回覆。</p>${foot('')}</form>`,
   raw: (x = {}, id = '') => `<h3>${id ? '修改資訊' : '丟資訊'}</h3><form data-f="raw" data-id="${esc(id)}"><label>連結、店名、想法，一次貼很多也可以<textarea name="text" maxlength="5000" style="min-height:140px">${esc(x.text)}</textarea></label>
     ${store.shared ? `<label>截圖或影片${x.pics ? `（已有 ${+x.pics} 張，重新選會取代）` : ''}<input type="file" name="files" accept="image/*,video/*" multiple></label><p class="sub" style="margin:-4px 0 12px">想讓 AI 看懂影片內容，就把影片存下來或螢幕錄影再選進來，會自動截成畫面。AI 看得到畫面和字幕，聽不到聲音。</p>` : ''}<p class="sub" id="busy" role="status"></p>${foot(id)}</form>`,
   plan: (x = {}, id = '') => `<h3>${id ? '修改行程' : '加行程'}</h3><form data-f="plan" data-id="${esc(id)}" data-idea="${esc(x.idea || '')}">
@@ -282,7 +282,8 @@ const ACT = {
   book(_, id) { const on = !store.items[id].booked; ui.hit = on ? id : ''; put(id, { booked: on || null, need: true, bookedBy: on ? me || '家人' : null }); },
   vote(_, id) { if (!me) { toast('先填名字，家人才知道誰想去'); return settings(); } const k = nameKey(me); put(id, { ['votes/' + k]: store.items[id].votes?.[k] ? null : me }); },
   msg() { if (!me) return settings(); show(FORMS.msg()); },
-  reply(_, id) { if (!me) return settings(); const by = store.items[id].by; show(FORMS.msg({ to: by === 'AI' ? '大家' : by })); },
+  reply(_, id) { if (!me) return settings(); const by = store.items[id].by; show(FORMS.msg({ to: by })); },
+  ask() { if (!me) return settings(); show(FORMS.msg({ to: 'AI' })); },
   ack(_, id) { if (!me) return settings(); put(id, { ['read/' + nameKey(me)]: me }); },
   async relay(_, id) { const x = store.items[id], text = `${x.to === '大家' ? '' : x.to + '，'}${x.text}\n${store.key ? shareLink() : location.href}`; try { if (navigator.share) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); toast('已複製，貼到 LINE 傳出去'); } } catch { /* 使用者取消 */ } },
   box(v) { ui.box = v; ui.filter = ''; render(); }, inbox() { ui.box = 'raw'; ACT.tab('idea'); },

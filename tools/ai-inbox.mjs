@@ -3,7 +3,8 @@
 //
 // push 的格式：
 // { "ideas": [{ "title", "cat", "area", "note", "url", "need", "from": ["原始資訊 id"] }],
-//   "skip":  [{ "id": "原始資訊 id", "why": "為什麼不用整理" }] }
+//   "skip":  [{ "id": "原始資訊 id", "why": "為什麼不用整理" }],
+//   "replies": [{ "id": "給 AI 的留言 id", "text": "回覆內容" }] }
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { DATABASE_URL } from '../config.js';
@@ -19,6 +20,7 @@ const call = async (method, body) => { const r = await fetch(api, { method, body
 
 const items = (await call('GET')) || {};
 const raws = Object.fromEntries(Object.entries(items).filter(([, x]) => x.t === 'raw' && x.text && !x.sorted));
+const asks = Object.fromEntries(Object.entries(items).filter(([, x]) => x.t === 'msg' && x.to === 'AI' && x.text && !x.read?.AI));
 const [cmd, file] = process.argv.slice(2);
 
 if (cmd === 'pull') {
@@ -40,10 +42,12 @@ if (cmd === 'pull') {
   console.log(JSON.stringify({
     categories: CATS, areas: areaNames,
     waiting: Object.entries(raws).map(([id, x]) => ({ id, by: x.by, text: x.text, linkContent: x.hint || null, images: pics[id] || [] })),
+    messages: Object.entries(asks).map(([id, x]) => ({ id, by: x.by, text: x.text })),
+    trip: Object.values(items).filter(x => (x.t === 'plan' || x.t === 'task') && x.title).map(x => ({ type: x.t, title: x.title, day: x.day, time: x.time, note: x.note, done: !!x.done })),
     existing: Object.values(items).filter(x => x.t === 'idea' && x.title).map(x => ({ title: x.title, area: x.area, url: x.url })),
   }, null, 2));
 } else if (cmd === 'push' && file) {
-  const { ideas = [], skip = [] } = JSON.parse(readFileSync(file, 'utf8'));
+  const { ideas = [], skip = [], replies = [] } = JSON.parse(readFileSync(file, 'utf8'));
   const patch = {}, at = Date.now();
   ideas.forEach((x, i) => {
     const where = `第 ${i + 1} 筆「${x.title}」：`;
@@ -57,6 +61,12 @@ if (cmd === 'pull') {
     x.from.forEach(id => { patch[id + '/sorted'] = true; });
   });
   skip.forEach(({ id, why }) => { if (!raws[id]) die('找不到要略過的 ' + id); patch[id + '/sorted'] = true; patch[id + '/why'] = String(why || '不需要整理').slice(0, 100); });
+  replies.forEach(({ id, text }, i) => {
+    if (!asks[id]) die('找不到要回覆的留言 ' + id);
+    if (typeof text !== 'string' || !text.trim() || text.length > 500) die('回覆內容不對（最多 500 字）');
+    patch[`aimsg${at.toString(36)}${i}`] = { t: 'msg', to: asks[id].by, by: 'AI', at: at + i, text: text.trim(), title: text.trim().slice(0, 80) };
+    patch[id + '/read/AI'] = 'AI';
+  });
   if (Object.keys(patch).length) await call('PATCH', patch);
-  console.log(`新增 ${ideas.length} 筆，略過 ${skip.length} 筆，還有 ${Object.keys(raws).filter(id => !patch[id + '/sorted']).length} 筆待整理`);
+  console.log(`新增 ${ideas.length} 筆，略過 ${skip.length} 筆，回覆 ${replies.length} 則，還有 ${Object.keys(raws).filter(id => !patch[id + '/sorted']).length} 筆待整理`);
 } else die('用法：pull 或 push 結果.json');
