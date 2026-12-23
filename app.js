@@ -100,6 +100,9 @@ function overview() {
 }
 const byTime = (a, b) => (a.time || '') && (b.time || '') ? a.time.localeCompare(b.time) : (a.time ? 0 : 1) - (b.time ? 0 : 1) || a.at - b.at;
 
+// 首頁插圖：雪山、梅花色的太陽、開往湯澤的新幹線
+const SCENE = '<svg viewBox="0 0 360 190" aria-hidden="true"><rect width="360" height="190" fill="#d6eef4"/><circle cx="300" cy="58" r="24" fill="#f4a9b4"/><path d="M0 152L78 88l34 28 66-58 74 66 34-26 74 56v36H0z" fill="#9fcdd3"/><path d="M178 58l-27 24 12-2 8 9 9-8 9 10 15-7zM78 88l-19 16 10-1 7 7 8-6 10 3z" fill="#fff"/><path d="M0 158c60-22 118 8 190-6s120-14 170 2v36H0z" fill="#fff"/><path d="M118 147h150c22 0 40 9 52 19H118z" fill="#fff" stroke="#2f3e48" stroke-width="2" stroke-linejoin="round"/><path d="M119 159h194" stroke="#f6cf6b" stroke-width="4"/><g fill="#1f7a82"><rect x="128" y="150" width="14" height="6" rx="2"/><rect x="149" y="150" width="14" height="6" rx="2"/><rect x="170" y="150" width="14" height="6" rx="2"/><rect x="191" y="150" width="14" height="6" rx="2"/><rect x="212" y="150" width="14" height="6" rx="2"/><rect x="233" y="150" width="14" height="6" rx="2"/><path d="M262 150h10l12 6h-22z"/></g><path d="M0 170h360" stroke="#c5dfe2" stroke-width="3"/><g fill="#fff"><circle cx="232" cy="28" r="2.5"/><circle cx="262" cy="92" r="2"/><circle cx="334" cy="108" r="2.5"/><circle cx="40" cy="96" r="2"/><circle cx="118" cy="78" r="2.5"/><circle cx="212" cy="100" r="2"/></g></svg>';
+
 const VIEWS = {
   home() {
     const left = Math.round((Date.parse(DAYS[0]) - Date.parse(today())) / 864e5), idx = DAYS.indexOf(today());
@@ -107,8 +110,7 @@ const VIEWS = {
     const wait = all('raw').filter(x => !x.sorted).length;
     return `${store.shared ? '' : '<div class="notice">目前是單機模式，家人還看不到你加的東西。接上資料庫後就會同步。</div>'}
       ${me ? '' : '<div class="notice">先填你的名字，家人才知道是誰加的。 <button data-a="settings">填名字</button></div>'}
-      <div class="sign"><div class="mid"><p class="count">${left > 0 ? `還有 ${left} 天` : idx >= 0 ? `第 ${idx + 1} 天` : '旅程結束'}</p><p class="sub">1/14（四）到 1/20（三）</p></div><div class="band"></div>
-      <div class="ends"><span>東京</span><span>越後湯澤 1/18–19</span></div></div>
+      <div class="hero">${SCENE}<div class="txt"><p class="count">${left > 0 ? `還有 ${left} 天` : idx >= 0 ? `第 ${idx + 1} 天` : '旅程結束'}</p><p>1/14（四）到 1/20（三）</p></div></div>
       ${unread().length ? `<button class="btn wide newmsg" data-a="tab" data-v="msg">${unread().length} 則新留言，打開看</button>` : ''}
       <h2>行程</h2>${overview()}
       <h2>還沒辦好 <small>${todo.length} 項</small></h2>

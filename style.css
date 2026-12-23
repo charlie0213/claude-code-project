@@ -1,10 +1,7 @@
-/* 配色取自跑上越新幹線的 E7 系：天藍、銅、象牙白；完成＝朱印 */
+/* 冬天早晨的配色：雪白、淺蔥、梅、柚子。固定明亮，不跟手機深色模式 */
 :root{
-  --bg:#eef3f7;--card:#fff;--ink:#16304f;--sub:#566a80;--line:#d3dde6;--sky:#2673ad;--sky-soft:#dcebf6;
-  --copper:#9a5a2b;--copper-soft:#f5e8dd;--stamp:#c9302c;--bar:#16304f;--on-bar:#fff;color-scheme:light}
-@media (prefers-color-scheme:dark){:root{
-  --bg:#0d1722;--card:#162433;--ink:#e6eef6;--sub:#9db0c3;--line:#2a3c4f;--sky:#76b8e8;--sky-soft:#1b3850;
-  --copper:#e0a679;--copper-soft:#3a2a1f;--stamp:#ff7a70;--bar:#0a121b;--on-bar:#fff;color-scheme:dark}}
+  --bg:#f5f9f8;--card:#fff;--ink:#2f3e48;--sub:#63747d;--line:#e2ebea;--sky:#1f7a82;--sky-soft:#dcf1ef;
+  --copper:#b4485f;--copper-soft:#fdecef;--stamp:#c9415a;--yuzu:#f6cf6b;color-scheme:light}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 -apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;
@@ -27,7 +24,6 @@ main{max-width:680px;margin:auto;padding:16px}
 #tabs svg{display:block;margin:0 auto 2px;width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #tabs [aria-current]{color:var(--sky);border-color:var(--sky);font-weight:600}
 #fab{position:fixed;right:max(16px,calc(50vw - 324px));bottom:calc(76px + env(safe-area-inset-bottom));background:var(--sky);color:#fff;border-radius:28px;min-height:54px;padding:0 22px;font-weight:600;box-shadow:0 4px 14px #0004;z-index:4}
-@media (prefers-color-scheme:dark){#fab,.btn.main{color:#0d1722!important}}
 .card{background:var(--card);border-radius:12px;padding:14px 16px;margin-bottom:10px}
 .notice{background:var(--copper-soft);color:var(--copper);border-radius:12px;padding:12px 16px;margin-bottom:12px;font-size:.92rem}
 .notice button{text-decoration:underline;min-height:32px;font-weight:600}
@@ -132,3 +128,37 @@ details[open]>summary::after{transform:rotate(-135deg)}
 details.note{margin:0}details.note summary{justify-content:flex-start;color:var(--sub);font-size:.88rem;min-height:36px}
 details.fold{margin:0;border-top:1px solid var(--line)}details.fold:first-child{border-top:0}
 details.fold summary{font-weight:600;min-height:54px}details.fold p{padding-bottom:4px}
+
+/* 外觀 */
+#top{background:var(--bg);color:var(--ink);border-bottom:1px solid var(--line)}
+#top b{font-size:1.1rem;display:flex;align-items:center;gap:8px}
+#top b::before{content:"";width:28px;height:28px;background:url(icons/192.png) center/cover;border-radius:8px}
+#top button{color:var(--sub)}
+.dot{background:var(--yuzu)}.dot.online{background:#4cb88a}.dot.denied{background:var(--stamp)}
+.card,.trip{border-radius:18px;box-shadow:0 2px 10px #2f6d7012}
+.btn{border-radius:24px}.btn.main{background:var(--sky);border-color:var(--sky)}
+#fab{background:var(--copper);box-shadow:0 6px 16px #b4485f45}
+#tabs{box-shadow:0 -4px 16px #2f6d7012;border-top:0}
+#tabs button{border-top:0;padding-top:4px}
+#tabs svg{width:44px;height:28px;padding:3px 11px;border-radius:14px;box-sizing:border-box}
+#tabs [aria-current]{color:var(--sky)}#tabs [aria-current] svg{background:var(--sky-soft)}
+.days button{border-radius:16px;border:1px solid var(--line)}
+.days [aria-pressed=true]{background:var(--sky);border-color:var(--sky);color:#fff}.days [aria-pressed=true] b{color:#fff}
+.days .snowy{box-shadow:inset 0 -4px 0 var(--yuzu)}
+.chips [aria-pressed=true]{background:var(--sky);border-color:var(--sky);color:#fff}
+.trip .d{border-right:0;background:var(--sky-soft);margin:-10px 0;color:var(--sky);width:64px}
+.trip .d b{color:var(--sky)}
+.trip .snowy .d{background:var(--copper-soft);color:var(--copper)}.trip .snowy .d b{color:var(--copper)}
+.trip .now{background:#fff7de}
+.line li::before{width:3px;left:10px;background:#a9d9d8}
+.line li::after{border-color:var(--copper)}
+.meter{height:10px;border-radius:5px}.meter i{background:var(--sky);border-radius:5px}
+h2{font-size:1.12rem}
+/* 首頁插圖卡與雪況牌 */
+.hero{border-radius:24px;overflow:hidden;background:#d6eef4;position:relative;box-shadow:0 4px 16px #2f6d701f}
+.hero svg{display:block;width:100%;height:auto}
+.hero .txt{position:absolute;left:18px;top:14px}
+.hero .count{font-size:2.3rem;color:var(--ink)}
+.hero p{margin:0}.hero .txt p+p{font-size:.9rem;color:#3f5a66}
+.sign{border-radius:22px;box-shadow:0 2px 10px #2f6d7012}
+.sign .band{height:6px;background:var(--sky-soft)}.sign .band::after{width:6px;height:6px;margin-left:-3px;background:var(--copper)}
