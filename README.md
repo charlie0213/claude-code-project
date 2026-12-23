@@ -28,6 +28,8 @@ TRIP_KEY=… node tools/ai-inbox.mjs pull 資料夾     # 列出待整理的資�
 TRIP_KEY=… node tools/ai-inbox.mjs push 結果.json   # 寫回整理結果
 ```
 
+只貼 IG、TikTok、臉書連結時，整理工具會試著下載公開影片來看（需要 ffmpeg 和影片主機的網路權限）。抓不到時才需要家人附截圖。
+
 ## 安全
 
 - 這個專案的程式碼是公開的，但不包含旅程代碼。不要把邀請連結（`#k=` 後面那串）放進專案或公開貼文。

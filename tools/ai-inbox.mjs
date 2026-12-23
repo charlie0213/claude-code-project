@@ -7,7 +7,8 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { DATABASE_URL } from '../config.js';
-import { CATS, areaNames, readLinks } from '../organize.js';
+import { videoSheets } from './video.mjs';
+import { urlsOf, media, CATS, areaNames, readLinks } from '../organize.js';
 
 const base = (process.env.TRIP_DB || DATABASE_URL).replace(/\/+$/, ''), key = process.env.TRIP_KEY || '';
 const die = m => { console.error(m); process.exit(1); };
@@ -25,7 +26,12 @@ if (cmd === 'pull') {
   const dir = resolve(file || 'inbox-media'), pics = {};
   await Promise.all(Object.entries(raws).map(async ([id, x]) => {
     if (!x.hint) x.hint = await readLinks(x.text).catch(() => '');
-    if (!x.pics || !/^[\w-]+$/.test(id)) return;
+    if (!/^[\w-]+$/.test(id)) return;
+    if (!x.pics) { // 家人只貼連結：直接抓影片來看
+      const links = urlsOf(x.text).filter(u => ['Instagram', 'TikTok', 'Facebook'].includes(media(u).name)).slice(0, 3);
+      pics[id] = (await Promise.all(links.map((u, i) => videoSheets(u, dir, `${id}-${i}`)))).flat();
+      return;
+    }
     const r = await fetch(`${base}/trips/${key}/media/${id}.json`); if (!r.ok) die('讀不到畫面 ' + r.status);
     const list = Object.values((await r.json()) || {}).map(s => /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(s)?.[1]).filter(Boolean);
     mkdirSync(dir, { recursive: true });
