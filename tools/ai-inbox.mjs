@@ -5,7 +5,9 @@
 // { "ideas": [{ "title", "cat", "area", "note", "url", "need", "from": ["原始資訊 id"] }],
 //   "skip":  [{ "id": "原始資訊 id", "why": "為什麼不用整理" }],
 //   "replies": [{ "id": "給 AI 的留言 id", "text": "回覆內容" }],
-//   "times": [{ "plan": "交通行程 id", "time": "18:12", "note": "18:12 上車、19:30 到", "from": "留言 id" }] }
+//   "changes": [{ "op": "add|update|delete", "id": "update/delete 要填", "data": { }, "from": "留言 id" }] }
+// 家人在留言裡要求改動時用 changes：可新增、修改、刪除行程(plan)、清單(task)、收藏(idea)、行李(pack)。
+// 改動前的內容會備份到 trips/<代碼>/backup。
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { DATABASE_URL } from '../config.js';
@@ -44,11 +46,11 @@ if (cmd === 'pull') {
     categories: CATS, areas: areaNames,
     waiting: Object.entries(raws).map(([id, x]) => ({ id, by: x.by, text: x.text, linkContent: x.hint || null, images: pics[id] || [] })),
     messages: Object.entries(asks).map(([id, x]) => ({ id, by: x.by, text: x.text })),
-    trip: Object.entries(items).filter(([, x]) => (x.t === 'plan' || x.t === 'task') && x.title).map(([id, x]) => ({ id, type: x.t, cat: x.cat, title: x.title, day: x.day, time: x.time, note: x.note, done: !!x.done })),
+    trip: Object.entries(items).filter(([, x]) => ['plan', 'task', 'idea', 'pack'].includes(x.t) && x.title).map(([id, { from, image, votes, at, by, ...x }]) => ({ id, ...x })),
     existing: Object.values(items).filter(x => x.t === 'idea' && x.title).map(x => ({ title: x.title, area: x.area, url: x.url })),
   }, null, 2));
 } else if (cmd === 'push' && file) {
-  const { ideas = [], skip = [], replies = [], times = [] } = JSON.parse(readFileSync(file, 'utf8'));
+  const { ideas = [], skip = [], replies = [], changes = [] } = JSON.parse(readFileSync(file, 'utf8'));
   const patch = {}, at = Date.now();
   ideas.forEach((x, i) => {
     const where = `第 ${i + 1} 筆「${x.title}」：`;
@@ -68,15 +70,34 @@ if (cmd === 'pull') {
     patch[`aimsg${at.toString(36)}${i}`] = { t: 'msg', to: asks[id].by, by: 'AI', at: at + i, text: text.trim(), title: text.trim().slice(0, 80) };
     patch[id + '/read/AI'] = 'AI';
   });
-  // 家人在留言裡告知班次時，只能填交通行程的時間和備註
-  times.forEach(({ plan, time, note, from }) => {
-    const p = items[plan];
-    if (p?.t !== 'plan' || p.cat !== 'move') die('只能改交通行程的時間：' + plan);
-    if (!asks[from]) die('時間必須來自一則給 AI 的留言');
-    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) die('時間格式要像 18:12');
-    patch[plan + '/time'] = time;
-    patch[plan + '/note'] = `${String(note || '').slice(0, 200)}（依 ${asks[from].by} 的留言填入）`;
+  const TYPES = ['plan', 'task', 'idea', 'pack'], backup = {};
+  const text = (n = 200) => v => v === null || (typeof v === 'string' && v.length <= n), flag = v => v === null || v === true;
+  const FIELDS = { title: v => typeof v === 'string' && !!v.trim() && v.length <= 160, note: text(1000), place: text(120), area: text(30), group: text(20), owner: text(20), url: v => v === null || /^https?:\/\/[^\s"<>]+$/.test(v),
+    day: v => /^2027-01-(1[4-9]|20)$/.test(v), time: v => v === null || /^([01]\d|2[0-3]):[0-5]\d$/.test(v), cat: v => v === 'move' || !!CATS[v], need: flag, done: flag, booked: flag };
+  if (changes.filter(c => c.op === 'delete').length > 5) die('一次最多刪除 5 項，請先回覆家人確認');
+  changes.forEach(({ op, id, data = {}, from }, i) => {
+    if (!asks[from]) die('每個改動都要來自一則給 AI 的留言');
+    for (const [k, v] of Object.entries(data)) if (k !== 't' && !(FIELDS[k] && FIELDS[k](v))) die(`第 ${i + 1} 個改動的欄位不對：${k}`);
+    const who = asks[from].by;
+    if (op === 'add') {
+      if (!TYPES.includes(data.t) || !data.title || (data.t === 'plan' && !data.day)) die(`第 ${i + 1} 個改動缺少類型、名稱或日期`);
+      patch[`aiadd${at.toString(36)}${i}`] = { ...data, by: 'AI', at: at + i };
+      return;
+    }
+    const old = items[id];
+    if (!old || !TYPES.includes(old.t) || !/^[\w-]+$/.test(id)) die('找不到可以改的項目：' + id);
+    backup[id] = old;
+    if (op === 'delete') patch[id] = null;
+    else if (op === 'update') {
+      for (const [k, v] of Object.entries(data)) if (k !== 't') patch[`${id}/${k}`] = v;
+      if ('done' in data) patch[id + '/doneBy'] = data.done ? who : null;
+      if ('booked' in data) patch[id + '/bookedBy'] = data.booked ? who : null;
+    } else die('沒有這種改動：' + op);
   });
+  if (Object.keys(backup).length) {
+    const r = await fetch(`${base}/trips/${key}/backup/${at}.json`, { method: 'PUT', body: JSON.stringify(backup) });
+    if (!r.ok) die('備份失敗，沒有做任何改動：' + r.status);
+  }
   if (Object.keys(patch).length) await call('PATCH', patch);
-  console.log(`新增 ${ideas.length} 筆，略過 ${skip.length} 筆，回覆 ${replies.length} 則，填入 ${times.length} 個時間，還有 ${Object.keys(raws).filter(id => !patch[id + '/sorted']).length} 筆待整理`);
+  console.log(`新增 ${ideas.length} 筆，略過 ${skip.length} 筆，回覆 ${replies.length} 則，改動 ${changes.length} 項，還有 ${Object.keys(raws).filter(id => !patch[id + '/sorted']).length} 筆待整理`);
 } else die('用法：pull 或 push 結果.json');
