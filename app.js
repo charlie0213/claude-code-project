@@ -15,7 +15,7 @@ const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)
 const mapUrl = q => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q);
 const ext = (u, text) => `<a href="${esc(u)}" target="_blank" rel="noopener">${text}</a>`;
 
-const ui = { tab: 'home', day: DAYS.includes(today()) ? today() : DAYS[0], by: 'cat', filter: '', list: 'trip', who: '', spot: 'slope', hit: '' };
+const ui = { tab: 'home', day: DAYS.includes(today()) ? today() : DAYS[0], by: 'cat', filter: '', list: 'trip', box: 'raw', who: '', spot: 'slope', hit: '' };
 let me = ls.get('me') || '';
 // 用名字認人：同一個人換手機或從主畫面打開，行李和投票都還在
 const nameKey = n => n.trim().replace(/[.#$[\]\/\x00-\x1f\x7f]/g, '_') || '_';
@@ -33,7 +33,7 @@ function render() {
   if (store.shared && !store.key) return welcome();
   $('#top').innerHTML = `<b>日本家族旅行</b><button data-a="settings"><i class="dot ${store.status}"></i>${STATUS[store.status]}</button>`;
   $('#tabs').innerHTML = Object.entries(TABS).map(([k, v]) => `<button data-a="tab" data-v="${k}" ${ui.tab === k ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>${v}</button>`).join('');
-  const add = { home: '貼上連結', plan: '加行程', idea: '加收藏', list: ui.list === 'trip' && '加項目' }[ui.tab];
+  const add = { home: '丟資訊', plan: '加行程', idea: '丟資訊', list: ui.list === 'trip' && '加項目' }[ui.tab];
   $('#fab').hidden = !add; $('#fab').textContent = '＋ ' + add;
   const scroll = $('.chips')?.scrollLeft, old = $('#packin'), typed = old?.value, focused = old && document.activeElement === old;
   $('#view').innerHTML = VIEWS[ui.tab]();
@@ -76,7 +76,8 @@ const VIEWS = {
       <div class="card"><p>${todo.length ? `還有 ${todo.length} 項沒訂` : '全部訂好了'}</p><div class="meter"><i style="width:${tickets.length ? done / tickets.length * 100 : 0}%"></i></div></div>
       ${todo.length ? `<div class="card list">${todo.slice(0, 5).map(taskRow).join('')}</div>` : ''}
       ${todo.length > 5 ? '<button class="btn" data-a="tab" data-v="list">看全部清單</button>' : ''}
-      <h2>最近的收藏</h2>${fresh.length ? fresh.map(ideaCard).join('') : '<div class="card sub">看到想去的店、短影片或網站，按右下角貼上連結。</div>'}`;
+      ${all('raw').some(x => !x.sorted) ? `<h2>待整理 <small>${all('raw').filter(x => !x.sorted).length} 則</small></h2><button class="btn" data-a="inbox">看大家丟了什麼</button>` : ''}
+      <h2>最近整理好的</h2>${fresh.length ? fresh.map(ideaCard).join('') : '<div class="card sub">看到想去的店、短影片或網站，按右下角丟進來。</div>'}`;
   },
   plan() {
     const i = DAYS.indexOf(ui.day), d = ui.day;
@@ -87,13 +88,16 @@ const VIEWS = {
       ${rows.length ? `<ol class="line">${rows.map(planRow).join('')}</ol>` : '<div class="card sub">這天還沒有安排。可以直接加，或從收藏排進來。</div>'}`;
   },
   idea() {
+    const raws = all('raw'), wait = raws.filter(x => !x.sorted).length;
+    const seg = `<div class="days">${[['raw', `待整理 ${wait}`], ['sorted', `整理好 ${all('idea').length}`]].map(([k, n]) => `<button data-a="box" data-v="${k}" aria-pressed="${ui.box === k}" style="font-size:1rem;font-weight:600">${n}</button>`).join('')}</div>`;
+    if (ui.box === 'raw') return seg + rawView(raws);
     const list = all('idea'), field = ui.by === 'cat' ? 'cat' : 'area';
     const name = x => field === 'cat' ? (CATS[x.cat] || '其他') : (x.area || '未分區');
     const order = field === 'cat' ? Object.values(CATS) : [...areaNames, '未分區'];
     const groups = [...new Set(list.map(name))].sort((a, b) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99));
     if (ui.filter && !groups.includes(ui.filter)) ui.filter = '';
-    if (!list.length) return '<div class="card"><p style="font-weight:600">把想去的地方丟進來</p><p class="sub">YouTube、IG、TikTok、餐廳、部落格的連結都可以。貼上後會自動猜分類和地區，猜錯可以改。</p></div>';
-    return `<div class="chips"><button data-a="by">依${field === 'cat' ? '類型' : '地區'}分 ⇄</button><button data-a="filter" data-v="" aria-pressed="${!ui.filter}">全部</button>${groups.map(g => `<button data-a="filter" data-v="${esc(g)}" aria-pressed="${ui.filter === g}">${esc(g)}</button>`).join('')}</div>
+    if (!list.length) return seg + '<div class="card"><p style="font-weight:600">還沒有整理好的內容</p><p class="sub">大家丟的資訊整理完會放在這裡，投票決定後再排進行程。</p></div>';
+    return `${seg}<div class="chips"><button data-a="by">依${field === 'cat' ? '類型' : '地區'}分 ⇄</button><button data-a="filter" data-v="" aria-pressed="${!ui.filter}">全部</button>${groups.map(g => `<button data-a="filter" data-v="${esc(g)}" aria-pressed="${ui.filter === g}">${esc(g)}</button>`).join('')}</div>
       ${groups.filter(g => !ui.filter || g === ui.filter).map(g => { const xs = list.filter(x => name(x) === g).sort((a, b) => votes(b) - votes(a) || b.at - a.at); return `<h2>${esc(g)} <small>${xs.length}</small></h2>${xs.map(ideaCard).join('')}`; }).join('')}`;
   },
   list() {
@@ -103,13 +107,25 @@ const VIEWS = {
     const names = [...new Set([...GROUPS, ...tasks.map(x => x.group || '其他')])];
     return seg + names.map(g => {
       const xs = tasks.filter(x => (x.group || '其他') === g).sort(byOrder), ms = g === '餐廳訂位' ? meals : [];
-      if (!xs.length && !ms.length) return g === '餐廳訂位' ? '<h2>餐廳訂位</h2><div class="card sub">在收藏裡勾「需要訂位」的店會出現在這裡。</div>' : '';
+      if (!xs.length && !ms.length) return g === '餐廳訂位' ? '<h2>餐廳訂位</h2><div class="card sub">在整理好的收藏裡勾「需要訂位」的店會出現在這裡。</div>' : '';
       return `<h2>${esc(g)} <small>${xs.filter(x => x.done).length + ms.filter(x => x.booked).length}／${xs.length + ms.length}</small></h2><div class="card list">${ms.map(mealRow).join('')}${xs.map(taskRow).join('')}</div>`;
     }).join('');
   },
   snow: snowView,
 };
 
+function rawView(raws) {
+  const wait = raws.filter(x => !x.sorted).sort((a, b) => b.at - a.at), old = raws.filter(x => x.sorted).sort((a, b) => b.at - a.at);
+  return `<div class="card sub">什麼都可以丟，不用分類，重複也沒關係。這裡的東西不會自動排進行程。</div>
+    ${wait.map(rawCard).join('') || '<div class="card">目前沒有待整理的資訊。</div>'}
+    ${old.length ? `<details><summary class="sub" style="min-height:44px;cursor:pointer">已整理過的原始資訊（${old.length}）</summary>${old.map(rawCard).join('')}</details>` : ''}`;
+}
+const urlsOf = s => [...new Set((String(s).match(/https?:\/\/[^\s<>"「」，。]+/gi) || []).map(safeUrl).filter(Boolean))];
+function rawCard(x) {
+  const urls = urlsOf(x.text);
+  return `<article class="card"><p style="white-space:pre-wrap">${esc(x.text)}</p>${x.hint ? `<p class="sub">網頁標題：${esc(x.hint)}</p>` : ''}<p class="tag">${esc(x.by)} 丟的${x.sorted ? '・已整理' : ''}${x.why ? '・' + esc(x.why) : ''}</p>
+    <div class="links">${urls.slice(0, 5).map(u => ext(u, '開啟 ' + esc(media(u).name))).join('')}${x.sorted ? '' : `<button data-a="self" data-id="${esc(x.id)}">自己整理</button>`}<button data-a="edit" data-id="${esc(x.id)}">修改</button></div></article>`;
+}
 function packView() {
   if (!me) return '<div class="card"><p>先填你的名字，才能有自己的行李清單。</p><button class="btn main" style="margin-top:12px" data-a="settings">填名字</button></div>';
   const packs = all('pack'), people = [me, ...new Set(packs.map(x => x.owner).filter(o => o && o !== me))];
@@ -132,10 +148,10 @@ function ideaCard(x) {
   const label = m?.embed ? '▶ 播放' : m?.name;
   return `<article class="card idea">${img ? `<button class="thumb" data-a="play" data-id="${esc(x.id)}" aria-label="${esc((m?.embed ? '播放 ' : '開啟 ') + x.title)}"><img src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer"><span>${esc(label)}</span></button>` : ''}
     <div class="in"><button class="title" data-a="edit" data-id="${esc(x.id)}">${esc(x.title)}</button>
-    <p class="tag">${[CATS[x.cat] || '其他', x.area, x.by && x.by + ' 加的', planned.length && '已排 ' + planned.join('、'), x.booked ? '已訂好' : x.need && '還沒訂位'].filter(Boolean).map(esc).join('・')}</p>
+    <p class="tag">${[CATS[x.cat] || '其他', x.area, x.ai ? 'AI 整理' : x.by && x.by + ' 加的', planned.length && '已排 ' + planned.join('、'), x.booked ? '已訂好' : x.need && '還沒訂位'].filter(Boolean).map(esc).join('・')}</p>
     ${x.note ? `<p style="margin-top:4px">${esc(x.note)}</p>` : ''}
     <div class="links"><button class="vote" data-a="vote" data-id="${esc(x.id)}" aria-pressed="${!!voted}">${voted ? '♥' : '♡'} 想去${votes(x) ? ' ' + votes(x) : ''}</button><button data-a="toplan" data-id="${esc(x.id)}">排進行程</button>
-    ${m?.embed && !img ? `<button data-a="play" data-id="${esc(x.id)}">播放</button>` : ''}${u ? ext(u, '開啟原文') : ''}${ext(mapUrl(x.title + ' ' + (x.area || '')), '找地圖')}</div>
+    ${m?.embed && !img ? `<button data-a="play" data-id="${esc(x.id)}">播放</button>` : ''}${u ? ext(u, '開啟原文') : ''}${ext(mapUrl(x.title + ' ' + (x.area || '')), '找地圖')}${x.from ? `<button data-a="src" data-id="${esc(x.id)}">原始資訊</button>` : ''}</div>
     ${votes(x) ? `<p class="tag">${Object.values(x.votes).map(esc).join('、')} 想去</p>` : ''}</div></article>`;
 }
 
@@ -177,12 +193,13 @@ const dayOpts = v => opt(DAYS.map(d => [d, `${md(d)}（${wd(d)}）${SNOW_DAYS.in
 const foot = id => `<div class="row end" style="margin-top:6px">${id ? `<button type="button" class="btn bad" data-a="del" data-id="${esc(id)}">刪除</button><span class="grow"></span>` : ''}<button type="button" class="btn" data-a="close">取消</button><button class="btn main">儲存</button></div>`;
 
 const FORMS = {
+  raw: (x = {}, id = '') => `<h3>${id ? '修改資訊' : '丟資訊'}</h3><form data-f="raw" data-id="${esc(id)}"><label>連結、店名、想法，一次貼很多也可以<textarea name="text" required maxlength="5000" style="min-height:170px">${esc(x.text)}</textarea></label>${foot(id)}</form>`,
   plan: (x = {}, id = '') => `<h3>${id ? '修改行程' : '加行程'}</h3><form data-f="plan" data-id="${esc(id)}" data-idea="${esc(x.idea || '')}">
     <label>要做什麼<input name="title" value="${esc(x.title)}" required maxlength="120"></label><div class="two"><label>哪一天<select name="day">${dayOpts(x.day || ui.day)}</select></label><label>時間（可不填）<input type="time" name="time" value="${esc(x.time)}"></label></div>
     <label>地點（用來開地圖）<input name="place" value="${esc(x.place)}" maxlength="120"></label><label>備註<textarea name="note" maxlength="1000">${esc(x.note)}</textarea></label><label>連結（可不填）<input name="url" inputmode="url" value="${esc(x.url)}"></label>${foot(id)}</form>`,
   task: (x = {}, id = '') => `<h3>${id ? '修改項目' : '加項目'}</h3><form data-f="task" data-id="${esc(id)}"><label>項目<input name="title" value="${esc(x.title)}" required maxlength="120"></label>
     <label>分類<select name="group">${opt([...new Set([...GROUPS, x.group || '其他'])].map(g => [g, g]), x.group || '其他')}</select></label><label>備註（班次、時間、價格）<textarea name="note" maxlength="1000">${esc(x.note)}</textarea></label><label>連結（可不填）<input name="url" inputmode="url" value="${esc(x.url)}"></label>${foot(id)}</form>`,
-  idea: (x = {}, id = '') => `<h3>${id ? '修改收藏' : '加收藏'}</h3><form data-f="idea" data-id="${esc(id)}">
+  idea: (x = {}, id = '', raw = '') => `<h3>${id ? '修改內容' : '自己整理'}</h3><form data-f="idea" data-id="${esc(id)}" data-raw="${esc(raw)}">
     <label>連結或分享文字<textarea name="url" placeholder="貼上短影片、餐廳或網站的連結">${esc(x.url)}</textarea></label><p class="sub" id="fetching" style="margin:-6px 0 10px" role="status"></p>
     <label>名稱<input name="title" value="${esc(x.title)}" required maxlength="160"></label>
     <div class="two"><label>類型<select name="cat">${opt(Object.entries(CATS), x.cat || 'other')}</select></label><label>地區<input name="area" list="areas" value="${esc(x.area)}" maxlength="30"></label></div><datalist id="areas">${areaNames.map(a => `<option value="${a}">`).join('')}</datalist>
@@ -217,7 +234,13 @@ function wireIdea() {
   };
   if (isNew && last) { last = ''; run(); }
 }
-const newIdea = (url = '') => { show(FORMS.idea({ url })); wireIdea(); };
+// 先存原文，再在背景補上網頁標題，之後 AI 比較好判斷
+async function saveRaw(id, text) {
+  put(id, { text, title: text.slice(0, 80), hint: null });
+  const got = await Promise.all(urlsOf(text).slice(0, 5).map(preview));
+  const hint = got.map(p => p.title).filter(Boolean).join('｜').slice(0, 600);
+  if (hint && store.items[id]?.text === text) put(id, { hint });
+}
 
 /* ---------- 動作 ---------- */
 const stamp = () => ({ by: me || '家人', at: Date.now() });
@@ -228,6 +251,9 @@ const ACT = {
   check(_, id) { const on = !store.items[id].done; ui.hit = on ? id : ''; put(id, { done: on || null, doneBy: on ? me || '家人' : null }); },
   book(_, id) { const on = !store.items[id].booked; ui.hit = on ? id : ''; put(id, { booked: on || null, need: true, bookedBy: on ? me || '家人' : null }); },
   vote(_, id) { if (!me) { toast('先填名字，家人才知道誰想去'); return settings(); } const k = nameKey(me); put(id, { ['votes/' + k]: store.items[id].votes?.[k] ? null : me }); },
+  box(v) { ui.box = v; ui.filter = ''; render(); }, inbox() { ui.box = 'raw'; ACT.tab('idea'); },
+  self(_, id) { show(FORMS.idea({ url: store.items[id].text }, '', id)); wireIdea(); },
+  src(_, id) { const xs = Object.keys(store.items[id].from || {}).map(k => store.items[k]).filter(r => r?.text); show(`<h3>原始資訊</h3>${xs.map(r => `<div class="card"><p style="white-space:pre-wrap">${esc(r.text)}</p><p class="tag">${esc(r.by)} 丟的</p></div>`).join('') || '<p class="sub">原始資訊已經被刪除。</p>'}<div class="row end"><button class="btn" data-a="close">關閉</button></div>`); },
   seg(v) { ui.list = v; ui.who = ''; render(); }, who(v) { ui.who = v; render(); }, unpack(_, id) { remove(id); },
   quick(v) { put(uid(), { t: 'pack', title: v, owner: me, ...stamp() }); },
   edit(_, id) { const x = store.items[id]; show(FORMS[x.t](x, id)); if (x.t === 'idea') wireIdea(); },
@@ -243,13 +269,18 @@ const ACT = {
   async create(_, __, btn) { btn.disabled = true; btn.textContent = '建立中'; try { enter(await create()); settings(); } catch { btn.disabled = false; btn.textContent = '建立旅程'; toast('建立失敗，請檢查網路與資料庫規則'); } },
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) ACT[b.dataset.a](b.dataset.v, b.dataset.id, b); });
-$('#fab').addEventListener('click', () => { if (ui.tab === 'plan') show(FORMS.plan()); else if (ui.tab === 'list') show(FORMS.task()); else newIdea(); });
+$('#fab').addEventListener('click', () => { if (ui.tab === 'plan') show(FORMS.plan()); else if (ui.tab === 'list') show(FORMS.task()); else show(FORMS.raw()); });
 
 document.addEventListener('submit', e => {
   e.preventDefault(); const f = e.target, v = Object.fromEntries(new FormData(f)), id = f.dataset.id, kind = f.dataset.f;
   if (kind === 'me') { const was = me, now = v.name.trim(); if (!now) return toast('請填名字'); me = now; ls.set('me', me); if (was && was !== me) rename(was); sheet.close(); render(); return toast('名字存好了'); }
   if (kind === 'pack') { const s = v.title.trim(); f.reset(); if (s) ACT.quick(s); return; }
   if (kind === 'join') { const k = keyFrom(v.link); return k ? enter(k) : toast('這個連結裡沒有旅程代碼，請家人重新複製一次'); }
+  if (kind === 'raw') {
+    const text = v.text.trim(); if (!text) return toast('請貼上內容');
+    const rid = id || uid(); if (!id) put(rid, { t: 'raw', text, title: text.slice(0, 80), ...stamp() });
+    saveRaw(rid, text); ui.box = 'raw'; ui.tab = 'idea'; sheet.close(); render(); return toast('收到了，等待整理');
+  }
   const title = v.title.trim(); if (!title) return toast('請填名稱');
   const link = v.url ? splitText(v.url).url || safeUrl('https://' + v.url.trim()) : '';
   if (kind !== 'idea' && v.url && !link) return toast('連結格式不對');
@@ -257,9 +288,10 @@ document.addEventListener('submit', e => {
   const data = kind === 'plan' ? { title, day: v.day, time: nul(v.time), place: nul(v.place), note: nul(v.note), url: link || null }
     : kind === 'task' ? { title, group: v.group, note: nul(v.note), url: link || null }
     : { title, url: splitText(v.url).url || null, cat: v.cat, area: nul(v.area), note: nul(v.note), image: safeUrl(v.image) || null, need: v.need ? true : null, ...(v.need ? {} : { booked: null, bookedBy: null }) };
-  if (id) put(id, data); else put(uid(), { t: kind, ...data, ...(f.dataset.idea ? { idea: f.dataset.idea } : {}), ...stamp() });
+  if (id) put(id, data); else put(uid(), { t: kind, ...data, ...(f.dataset.idea ? { idea: f.dataset.idea } : {}), ...(f.dataset.raw ? { from: { [f.dataset.raw]: true } } : {}), ...stamp() });
+  if (f.dataset.raw && store.items[f.dataset.raw]) put(f.dataset.raw, { sorted: true });
   if (kind === 'plan') ui.day = v.day;
-  if (f.dataset.idea) ui.tab = 'plan'; else if (kind === 'idea' && !id) { ui.tab = 'idea'; ui.filter = ''; }
+  if (f.dataset.idea) ui.tab = 'plan'; else if (kind === 'idea' && !id) { ui.tab = 'idea'; ui.box = 'sorted'; ui.filter = ''; }
   sheet.close(); render(); toast('已儲存');
 });
 
@@ -280,7 +312,7 @@ const q = new URLSearchParams(location.search), shared = [q.get('s_title'), q.ge
 if (shared.length) history.replaceState(null, '', location.pathname + location.hash);
 const key = keyFrom(location.hash) || ls.get('tripKey');
 if (!store.shared) open(null); else if (validKey(key)) enter(key); else render();
-if (shared.length && (store.key || !store.shared)) newIdea([...new Set(shared)].join(' '));
+if (shared.length && (store.key || !store.shared)) show(FORMS.raw({ text: [...new Set(shared)].join('\n') }));
 addEventListener('hashchange', () => { const k = keyFrom(location.hash); if (store.shared && k && k !== store.key) enter(k); });
 setInterval(() => { if (ui.tab === 'snow' && !document.hidden) loadSnow(); }, 60000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ui.tab === 'snow') loadSnow(); });

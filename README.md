@@ -15,6 +15,19 @@
 
 GitHub 專案 → Settings → Pages → Source 選 **Deploy from a branch** → 分支 `main`、資料夾 `/ (root)` → Save。
 
+## 資訊怎麼整理
+
+1. 家人把任何資訊丟進「收藏 → 待整理」，不用分類。
+2. AI 讀待整理的內容，合併重複、分類、寫重點，放到「整理好」。每一筆都能看到原始資訊。
+3. 家人投票，再按「排進行程」。AI 不會更動行程、清單和票券。
+
+AI 整理用 `tools/ai-inbox.mjs` 讀寫資料，旅程代碼從環境變數 `TRIP_KEY` 讀取，不要寫進專案：
+
+```
+TRIP_KEY=… node tools/ai-inbox.mjs pull            # 列出待整理的資訊
+TRIP_KEY=… node tools/ai-inbox.mjs push 結果.json   # 寫回整理結果
+```
+
 ## 安全
 
 - 這個專案的程式碼是公開的，但不包含旅程代碼。不要把邀請連結（`#k=` 後面那串）放進專案或公開貼文。

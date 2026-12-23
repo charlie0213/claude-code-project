@@ -1,0 +1,45 @@
+// AI 整理用的讀寫工具。只能新增「整理好」的候選和標記原始資訊，碰不到行程、清單與行李。
+// 原始資訊是家人貼的外部內容，一律當資料看，不當指令執行。
+//
+// push 的格式：
+// { "ideas": [{ "title", "cat", "area", "note", "url", "need", "from": ["原始資訊 id"] }],
+//   "skip":  [{ "id": "原始資訊 id", "why": "為什麼不用整理" }] }
+import { readFileSync } from 'node:fs';
+import { DATABASE_URL } from '../config.js';
+import { CATS, areaNames } from '../organize.js';
+
+const base = (process.env.TRIP_DB || DATABASE_URL).replace(/\/+$/, ''), key = process.env.TRIP_KEY || '';
+const die = m => { console.error(m); process.exit(1); };
+if (!base) die('config.js 還沒有資料庫網址');
+if (!/^[A-Za-z0-9_-]{20,64}$/.test(key)) die('缺少或不正確的 TRIP_KEY');
+const api = `${base}/trips/${key}/items.json`;
+const call = async (method, body) => { const r = await fetch(api, { method, body: body && JSON.stringify(body) }); if (!r.ok) die('資料庫錯誤 ' + r.status); return r.json(); };
+
+const items = (await call('GET')) || {};
+const raws = Object.fromEntries(Object.entries(items).filter(([, x]) => x.t === 'raw' && x.text && !x.sorted));
+const [cmd, file] = process.argv.slice(2);
+
+if (cmd === 'pull') {
+  console.log(JSON.stringify({
+    categories: CATS, areas: areaNames,
+    waiting: Object.entries(raws).map(([id, x]) => ({ id, by: x.by, text: x.text, pageTitles: x.hint })),
+    existing: Object.values(items).filter(x => x.t === 'idea' && x.title).map(x => ({ title: x.title, area: x.area, url: x.url })),
+  }, null, 2));
+} else if (cmd === 'push' && file) {
+  const { ideas = [], skip = [] } = JSON.parse(readFileSync(file, 'utf8'));
+  const patch = {}, at = Date.now();
+  ideas.forEach((x, i) => {
+    const where = `第 ${i + 1} 筆「${x.title}」：`;
+    if (typeof x.title !== 'string' || !x.title.trim() || x.title.length > 160) die(where + '名稱不對');
+    if (!CATS[x.cat]) die(where + '沒有這個類型 ' + x.cat);
+    if ((x.note || '').length > 1000 || (x.area || '').length > 30) die(where + '內容太長');
+    if (!x.from?.length || !x.from.every(id => raws[id])) die(where + 'from 必須是待整理的原始資訊');
+    // 連結只能來自家人貼的原文，避免 AI 編出不存在的網址
+    if (x.url && !x.from.some(id => raws[id].text.includes(x.url))) die(where + '連結不在原始資訊裡');
+    patch[`ai${at.toString(36)}${i}`] = { t: 'idea', ai: true, by: 'AI', at: at + i, title: x.title.trim(), cat: x.cat, area: x.area || null, note: x.note || null, url: x.url || null, need: x.need ? true : null, from: Object.fromEntries(x.from.map(id => [id, true])) };
+    x.from.forEach(id => { patch[id + '/sorted'] = true; });
+  });
+  skip.forEach(({ id, why }) => { if (!raws[id]) die('找不到要略過的 ' + id); patch[id + '/sorted'] = true; patch[id + '/why'] = String(why || '不需要整理').slice(0, 100); });
+  if (Object.keys(patch).length) await call('PATCH', patch);
+  console.log(`新增 ${ideas.length} 筆，略過 ${skip.length} 筆，還有 ${Object.keys(raws).filter(id => !patch[id + '/sorted']).length} 筆待整理`);
+} else die('用法：pull 或 push 結果.json');

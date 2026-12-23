@@ -91,6 +91,7 @@ dialog::backdrop{background:#0008}
 label{display:block;font-size:.88rem;color:var(--sub);margin-bottom:12px}
 input:not([type=checkbox]),select,textarea{display:block;width:100%;min-height:48px;padding:10px 12px;margin-top:4px;border:1px solid var(--line);border-radius:10px;background:var(--card);font-size:16px;color:var(--ink)}
 textarea{min-height:76px;resize:vertical}
+details{margin-top:18px}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .inline{display:flex;align-items:center;gap:10px;color:var(--ink);font-size:1rem;min-height:44px}.inline input{width:22px;height:22px;accent-color:var(--sky)}
 iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:10px;background:#000}iframe.tall{aspect-ratio:9/16;max-height:68dvh}
