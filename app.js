@@ -165,7 +165,9 @@ function packView() {
 // 地圖：前一晚的住宿 → 當天每個有地點的行程，一段一段看
 const isAirport = s => /成田|羽田|機場|空港/.test(s);
 function dayMap(d, rows) {
-  const before = all('plan').filter(x => x.cat === 'stay' && x.place && x.day < d).sort((a, b) => a.day.localeCompare(b.day) || a.at - b.at).at(-1);
+  // 住宿只算到退房那天（1/14 住到 1/18，其他住一晚），不知道前一晚住哪就不硬接
+  const until = x => x.day === DAYS[0] ? DAYS[4] : DAYS[DAYS.indexOf(x.day) + 1];
+  const before = all('plan').filter(x => x.cat === 'stay' && x.place && x.day < d && d <= until(x)).sort((a, b) => a.day.localeCompare(b.day) || a.at - b.at).at(-1);
   const stops = [before, ...rows].filter(x => x?.place).map(x => x.place).filter((p, i, a) => p !== a[i - 1]);
   if (!stops.length) return '';
   const legs = stops.slice(1).map((to, i) => [stops[i], to]);
