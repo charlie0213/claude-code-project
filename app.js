@@ -1,5 +1,6 @@
-import { store, open, create, put, remove, uid, validKey, pending } from './store.js';
-import { CATS, areaNames, guessArea, guessCat, safeUrl, splitText, media, preview } from './organize.js';
+import { store, open, create, put, remove, uid, validKey, pending, saveMedia, loadMedia, dropMedia } from './store.js';
+import { CATS, areaNames, guessArea, guessCat, safeUrl, splitText, media, preview, readLinks, urlsOf } from './organize.js';
+import { capture, MAX_PICS } from './capture.js';
 import { SPOTS, observed, forecast, weather } from './snow.js';
 
 const DAYS = ['2027-01-14', '2027-01-15', '2027-01-16', '2027-01-17', '2027-01-18', '2027-01-19', '2027-01-20'];
@@ -120,11 +121,10 @@ function rawView(raws) {
     ${wait.map(rawCard).join('') || '<div class="card">目前沒有待整理的資訊。</div>'}
     ${old.length ? `<details><summary class="sub" style="min-height:44px;cursor:pointer">已整理過的原始資訊（${old.length}）</summary>${old.map(rawCard).join('')}</details>` : ''}`;
 }
-const urlsOf = s => [...new Set((String(s).match(/https?:\/\/[^\s<>"「」，。]+/gi) || []).map(safeUrl).filter(Boolean))];
 function rawCard(x) {
   const urls = urlsOf(x.text);
-  return `<article class="card"><p style="white-space:pre-wrap">${esc(x.text)}</p>${x.hint ? `<p class="sub">網頁標題：${esc(x.hint)}</p>` : ''}<p class="tag">${esc(x.by)} 丟的${x.sorted ? '・已整理' : ''}${x.why ? '・' + esc(x.why) : ''}</p>
-    <div class="links">${urls.slice(0, 5).map(u => ext(u, '開啟 ' + esc(media(u).name))).join('')}${x.sorted ? '' : `<button data-a="self" data-id="${esc(x.id)}">自己整理</button>`}<button data-a="edit" data-id="${esc(x.id)}">修改</button></div></article>`;
+  return `<article class="card"><p style="white-space:pre-wrap">${esc(x.text)}</p>${x.hint ? `<details style="margin-top:8px"><summary class="sub" style="min-height:32px;cursor:pointer">✓ 已讀到連結內容</summary><p class="sub" style="white-space:pre-wrap">${esc(x.hint)}</p></details>` : reading.has(x.id) ? '<p class="sub">正在讀連結內容</p>' : urls.length && !x.pics && !x.sorted ? '<p class="sub">讀不到這個連結的內容。按「修改」補上截圖、影片或幾句說明，AI 才看得懂。</p>' : ''}<p class="tag">${esc(x.by)} 丟的${x.sorted ? '・已整理' : ''}${x.why ? '・' + esc(x.why) : ''}</p>
+    <div class="links">${urls.slice(0, 5).map(u => ext(u, '開啟 ' + esc(media(u).name))).join('')}${x.sorted ? '' : `<button data-a="self" data-id="${esc(x.id)}">自己整理</button>`}${x.pics ? `<button data-a="pics" data-id="${esc(x.id)}">看 ${+x.pics} 張畫面</button>` : ''}<button data-a="edit" data-id="${esc(x.id)}">修改</button></div></article>`;
 }
 function packView() {
   if (!me) return '<div class="card"><p>先填你的名字，才能有自己的行李清單。</p><button class="btn main" style="margin-top:12px" data-a="settings">填名字</button></div>';
@@ -193,7 +193,8 @@ const dayOpts = v => opt(DAYS.map(d => [d, `${md(d)}（${wd(d)}）${SNOW_DAYS.in
 const foot = id => `<div class="row end" style="margin-top:6px">${id ? `<button type="button" class="btn bad" data-a="del" data-id="${esc(id)}">刪除</button><span class="grow"></span>` : ''}<button type="button" class="btn" data-a="close">取消</button><button class="btn main">儲存</button></div>`;
 
 const FORMS = {
-  raw: (x = {}, id = '') => `<h3>${id ? '修改資訊' : '丟資訊'}</h3><form data-f="raw" data-id="${esc(id)}"><label>連結、店名、想法，一次貼很多也可以<textarea name="text" required maxlength="5000" style="min-height:170px">${esc(x.text)}</textarea></label>${foot(id)}</form>`,
+  raw: (x = {}, id = '') => `<h3>${id ? '修改資訊' : '丟資訊'}</h3><form data-f="raw" data-id="${esc(id)}"><label>連結、店名、想法，一次貼很多也可以<textarea name="text" maxlength="5000" style="min-height:140px">${esc(x.text)}</textarea></label>
+    ${store.shared ? `<label>截圖或影片${x.pics ? `（已有 ${+x.pics} 張，重新選會取代）` : ''}<input type="file" name="files" accept="image/*,video/*" multiple></label><p class="sub" style="margin:-4px 0 12px">想讓 AI 看懂影片內容，就把影片存下來或螢幕錄影再選進來，會自動截成畫面。AI 看得到畫面和字幕，聽不到聲音。</p>` : ''}<p class="sub" id="busy" role="status"></p>${foot(id)}</form>`,
   plan: (x = {}, id = '') => `<h3>${id ? '修改行程' : '加行程'}</h3><form data-f="plan" data-id="${esc(id)}" data-idea="${esc(x.idea || '')}">
     <label>要做什麼<input name="title" value="${esc(x.title)}" required maxlength="120"></label><div class="two"><label>哪一天<select name="day">${dayOpts(x.day || ui.day)}</select></label><label>時間（可不填）<input type="time" name="time" value="${esc(x.time)}"></label></div>
     <label>地點（用來開地圖）<input name="place" value="${esc(x.place)}" maxlength="120"></label><label>備註<textarea name="note" maxlength="1000">${esc(x.note)}</textarea></label><label>連結（可不填）<input name="url" inputmode="url" value="${esc(x.url)}"></label>${foot(id)}</form>`,
@@ -234,12 +235,14 @@ function wireIdea() {
   };
   if (isNew && last) { last = ''; run(); }
 }
-// 先存原文，再在背景補上網頁標題，之後 AI 比較好判斷
+// 先存原文，再在背景讀連結的內容，之後 AI 比較好判斷
+const reading = new Set();
 async function saveRaw(id, text) {
   put(id, { text, title: text.slice(0, 80), hint: null });
-  const got = await Promise.all(urlsOf(text).slice(0, 5).map(preview));
-  const hint = got.map(p => p.title).filter(Boolean).join('｜').slice(0, 600);
-  if (hint && store.items[id]?.text === text) put(id, { hint });
+  if (!urlsOf(text).length) return;
+  reading.add(id); render();
+  const hint = await readLinks(text).catch(() => ''); reading.delete(id);
+  if (hint && store.items[id]?.text === text) put(id, { hint }); else render();
 }
 
 /* ---------- 動作 ---------- */
@@ -252,6 +255,11 @@ const ACT = {
   book(_, id) { const on = !store.items[id].booked; ui.hit = on ? id : ''; put(id, { booked: on || null, need: true, bookedBy: on ? me || '家人' : null }); },
   vote(_, id) { if (!me) { toast('先填名字，家人才知道誰想去'); return settings(); } const k = nameKey(me); put(id, { ['votes/' + k]: store.items[id].votes?.[k] ? null : me }); },
   box(v) { ui.box = v; ui.filter = ''; render(); }, inbox() { ui.box = 'raw'; ACT.tab('idea'); },
+  async pics(_, id) {
+    show('<h3>附上的畫面</h3><p class="sub" id="busy">讀取中</p>');
+    try { const xs = (await loadMedia(id)).filter(s => /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(s)); if (sheet.open) show(`<h3>附上的畫面</h3><div class="two">${xs.map((s, i) => `<img src="${s}" alt="畫面 ${i + 1}" style="width:100%;border-radius:8px">`).join('')}</div><div class="row end" style="margin-top:12px"><button class="btn" data-a="close">關閉</button></div>`); }
+    catch { const el = $('#busy'); if (el) el.textContent = '讀不到畫面，請稍後再試。'; }
+  },
   self(_, id) { show(FORMS.idea({ url: store.items[id].text }, '', id)); wireIdea(); },
   src(_, id) { const xs = Object.keys(store.items[id].from || {}).map(k => store.items[k]).filter(r => r?.text); show(`<h3>原始資訊</h3>${xs.map(r => `<div class="card"><p style="white-space:pre-wrap">${esc(r.text)}</p><p class="tag">${esc(r.by)} 丟的</p></div>`).join('') || '<p class="sub">原始資訊已經被刪除。</p>'}<div class="row end"><button class="btn" data-a="close">關閉</button></div>`); },
   seg(v) { ui.list = v; ui.who = ''; render(); }, who(v) { ui.who = v; render(); }, unpack(_, id) { remove(id); },
@@ -263,7 +271,7 @@ const ACT = {
     if (!m?.embed) return void window.open(u, '_blank', 'noopener');
     show(`<h3>${esc(x.title)}</h3><iframe class="${m.tall ? 'tall' : ''}" src="${esc(m.embed)}" title="${esc(x.title)}" allow="fullscreen; encrypted-media; picture-in-picture" allowfullscreen></iframe><div class="row end" style="margin-top:12px">${ext(u, '到 ' + esc(m.name) + ' 看')}<span class="grow"></span><button class="btn" data-a="close">關閉</button></div>`);
   },
-  del(_, id) { if (confirm(`要刪除「${store.items[id]?.title || '這個項目'}」嗎？家人那邊也會一起刪除。`)) { sheet.close(); remove(id); toast('已刪除'); } },
+  del(_, id) { if (confirm(`要刪除「${store.items[id]?.title || '這個項目'}」嗎？家人那邊也會一起刪除。`)) { sheet.close(); if (store.items[id]?.pics) dropMedia(id); remove(id); toast('已刪除'); } },
   async copy() { try { await navigator.clipboard.writeText(shareLink()); toast('已複製連結'); } catch { toast('複製失敗，請長按下方連結'); } },
   async share() { if (!navigator.share) return ACT.copy(); try { await navigator.share({ title: '日本家族旅行', url: shareLink() }); } catch { /* 使用者取消 */ } },
   async create(_, __, btn) { btn.disabled = true; btn.textContent = '建立中'; try { enter(await create()); settings(); } catch { btn.disabled = false; btn.textContent = '建立旅程'; toast('建立失敗，請檢查網路與資料庫規則'); } },
@@ -271,14 +279,23 @@ const ACT = {
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) ACT[b.dataset.a](b.dataset.v, b.dataset.id, b); });
 $('#fab').addEventListener('click', () => { if (ui.tab === 'plan') show(FORMS.plan()); else if (ui.tab === 'list') show(FORMS.task()); else show(FORMS.raw()); });
 
-document.addEventListener('submit', e => {
+document.addEventListener('submit', async e => {
   e.preventDefault(); const f = e.target, v = Object.fromEntries(new FormData(f)), id = f.dataset.id, kind = f.dataset.f;
   if (kind === 'me') { const was = me, now = v.name.trim(); if (!now) return toast('請填名字'); me = now; ls.set('me', me); if (was && was !== me) rename(was); sheet.close(); render(); return toast('名字存好了'); }
   if (kind === 'pack') { const s = v.title.trim(); f.reset(); if (s) ACT.quick(s); return; }
   if (kind === 'join') { const k = keyFrom(v.link); return k ? enter(k) : toast('這個連結裡沒有旅程代碼，請家人重新複製一次'); }
   if (kind === 'raw') {
-    const text = v.text.trim(); if (!text) return toast('請貼上內容');
-    const rid = id || uid(); if (!id) put(rid, { t: 'raw', text, title: text.slice(0, 80), ...stamp() });
+    const files = [...(f.elements.files?.files || [])], text = v.text.trim() || (files.length || store.items[id]?.pics ? '（看附上的畫面）' : '');
+    if (!text) return toast('請貼上內容，或選截圖、影片');
+    const rid = id || uid(), save = f.querySelector('.btn.main'); let pics = [];
+    if (files.length) {
+      const say = s => { const el = f.querySelector('#busy'); if (el) el.textContent = s; };
+      save.disabled = true;
+      try { say('正在處理'); pics = (await capture(files, say)).slice(0, MAX_PICS); say('正在上傳'); await saveMedia(rid, pics); }
+      catch (err) { save.disabled = false; say(/decode|timeout/.test(err.message) ? '這個檔案打不開，請改用截圖。' : '上傳失敗，請確認網路後再按一次儲存。'); return; }
+    }
+    if (!id) put(rid, { t: 'raw', text, title: text.slice(0, 80), ...stamp() });
+    if (pics.length) put(rid, { pics: pics.length, sorted: null });
     saveRaw(rid, text); ui.box = 'raw'; ui.tab = 'idea'; sheet.close(); render(); return toast('收到了，等待整理');
   }
   const title = v.title.trim(); if (!title) return toast('請填名稱');

@@ -91,6 +91,15 @@ async function flush() {
 }
 function push(op) { applyOp(op); if (store.shared) queue.push(op); persist(); store.onchange(); flush(); }
 
+// 截圖另外存放，要看的時候才下載，平常打開網站不會變慢
+const mediaUrl = id => url('/media/' + id);
+export async function saveMedia(id, pics) {
+  const r = await fetch(mediaUrl(id), { method: 'PUT', body: JSON.stringify(pics) });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+}
+export async function loadMedia(id) { const r = await fetch(mediaUrl(id)); if (!r.ok) throw new Error('HTTP ' + r.status); return Object.values((await r.json()) || {}); }
+export function dropMedia(id) { if (store.shared) fetch(mediaUrl(id), { method: 'DELETE' }).catch(() => {}); }
+
 export const uid = () => Date.now().toString(36) + newKey().slice(0, 6);
 export const pending = () => queue.length;
 export function put(id, data) { push({ id, data }); }

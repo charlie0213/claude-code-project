@@ -24,7 +24,7 @@ GitHub 專案 → Settings → Pages → Source 選 **Deploy from a branch** →
 AI 整理用 `tools/ai-inbox.mjs` 讀寫資料，旅程代碼從環境變數 `TRIP_KEY` 讀取，不要寫進專案：
 
 ```
-TRIP_KEY=… node tools/ai-inbox.mjs pull            # 列出待整理的資訊
+TRIP_KEY=… node tools/ai-inbox.mjs pull 資料夾     # 列出待整理的資訊，截圖和影片畫面存到資料夾
 TRIP_KEY=… node tools/ai-inbox.mjs push 結果.json   # 寫回整理結果
 ```
 
@@ -32,7 +32,7 @@ TRIP_KEY=… node tools/ai-inbox.mjs push 結果.json   # 寫回整理結果
 
 - 這個專案的程式碼是公開的，但不包含旅程代碼。不要把邀請連結（`#k=` 後面那串）放進專案或公開貼文。
 - 拿到邀請連結的人都能看和修改。不要輸入護照號碼、信用卡或密碼。
-- 貼上連結時，網址會送到 noembed.com 或 microlink.io 讀取標題。
+- 貼上連結時，網址會送到 microlink.io、noembed.com 或 Meta 的公開介面讀取內容。
 
 ## 資料來源
 

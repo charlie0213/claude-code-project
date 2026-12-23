@@ -42,20 +42,45 @@ export function media(url) {
   if (h === 'instagram.com') { m = p.match(/\/(p|reel|reels|tv)\/([\w-]+)/); return { name: 'Instagram', tall: true, embed: m && `https://www.instagram.com/${m[1] === 'reels' ? 'reel' : m[1]}/${m[2]}/embed` }; }
   if (h === 'tiktok.com') { m = p.match(/\/video\/(\d+)/); return { name: 'TikTok', tall: true, embed: m && `https://www.tiktok.com/embed/v2/${m[1]}` }; }
   if (/^threads\.(net|com)$/.test(h)) return { name: 'Threads' };
-  if (h === 'facebook.com' || h === 'fb.watch') return { name: 'Facebook' };
+  if (h === 'facebook.com' || h === 'fb.watch') return { name: 'Facebook', tall: /reel|\/share\/r\//.test(p), embed: (h === 'fb.watch' || /\/(videos|reel|watch|share\/[vr])\b/.test(p)) && 'https://www.facebook.com/plugins/video.php?href=' + encodeURIComponent(safe) };
   if (h === 'xiaohongshu.com' || h === 'xhslink.com') return { name: '小紅書' };
   if (h === 'maps.app.goo.gl' || (/(^|\.)google\./.test(h) && (p.startsWith('/maps') || h.startsWith('maps.')))) return { name: 'Google 地圖' };
   return { name: h };
 }
-// 抓網頁標題。抓不到就回傳空物件，由使用者自己填。
-export async function preview(url) {
-  const get = async u => { const r = await fetch(u, { signal: AbortSignal.timeout(7000) }); if (!r.ok) throw 0; return r.json(); };
-  const kind = media(url)?.name;
-  try {
-    if (kind === 'YouTube' || kind === 'TikTok') { const j = await get('https://noembed.com/embed?url=' + encodeURIComponent(url)); if (j.title) return { title: j.title }; }
-  } catch { /* 換下一個來源 */ }
-  try {
-    const { data } = await get('https://api.microlink.io/?url=' + encodeURIComponent(url));
-    return { title: data?.title || '', text: data?.description || '', image: safeUrl(data?.image?.url || '') };
-  } catch { return {}; }
+// 讀連結的標題和整段說明文字（IG、TikTok、臉書的貼文內容都在說明裡）。讀不到就回傳空物件。
+const ask = async (api, url) => { const r = await fetch(api + encodeURIComponent(url), { signal: AbortSignal.timeout(15000) }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); };
+const entities = { amp: '&', lt: '<', gt: '>', quot: '"', nbsp: ' ' };
+const plain = html => String(html || '').replace(/<(script|style|svg)[\s\S]*?<\/\1>/gi, ' ').replace(/<(br|\/p|\/div)[^>]*>/gi, '\n').replace(/<[^>]+>/g, ' ')
+  .replace(/&#(x?)([0-9a-f]+);/gi, (m, x, n) => { try { return String.fromCodePoint(parseInt(n, x ? 16 : 10)); } catch { return m; } }).replace(/&(\w+);/g, (m, n) => entities[n] ?? m)
+  .replace(/[ \t]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim();
+const wall = /^(instagram|facebook|threads|tiktok( - make your day)?|log ?in.*|登入.*|.*login.*instagram)$/i;
+async function page(url) {
+  const { data = {} } = await ask('https://api.microlink.io/?url=', url);
+  let text = data.description || '';
+  const ig = text.match(/: [“"]([\s\S]*)[”"]\.?\s*$/); if (data.publisher === 'Instagram' && ig) text = ig[1];
+  if (!text && wall.test((data.title || '').trim())) throw new Error('login wall');
+  return { title: data.title || '', text, image: safeUrl(data.image?.url || '') };
 }
+async function meta(api, url) {
+  const j = await ask(api, url), text = plain(j.html).replace(/View this post on Instagram/i, '').trim();
+  if (!text && !j.title) throw new Error('empty');
+  return { title: j.title || '', text };
+}
+const G = 'https://graph.facebook.com/v26.0/';
+export async function preview(url) {
+  const kind = media(url)?.name;
+  const ways = { Facebook: [u => meta(G + 'oembed_video?url=', u), u => meta(G + 'oembed_post?url=', u), page], Instagram: [page, u => meta(G + 'instagram_oembed?url=', u)],
+    Threads: [u => meta('https://graph.threads.net/v1.0/oembed?url=', u), page] }[kind] || [page];
+  let got = {};
+  for (const way of ways) { try { got = await way(url); break; } catch { /* 換下一個來源 */ } }
+  if (kind === 'YouTube') { try { const j = await ask('https://noembed.com/embed?url=', url); if (j.title) got.title = j.title; } catch { /* 用原本的標題 */ } }
+  // 社群貼文的標題通常只有帳號名稱，改用說明的第一行
+  if (['Instagram', 'TikTok', 'Facebook', 'Threads'].includes(kind) && got.text) { got.account = got.title; got.title = got.text.split('\n')[0].slice(0, 60); }
+  return got;
+}
+// 給 AI 看的文字：標題＋完整說明
+export async function readLinks(text) {
+  const got = await Promise.all(urlsOf(text).slice(0, 5).map(async u => { const p = await preview(u); const t = [...new Set([p.account, p.title, p.text].filter(Boolean))].join('\n'); return t && `【${media(u).name}】${t}`.slice(0, 3000); }));
+  return got.filter(Boolean).join('\n\n').slice(0, 9000);
+}
+export const urlsOf = s => [...new Set((String(s).match(/https?:\/\/[^\s<>"「」，。]+/gi) || []).map(safeUrl).filter(Boolean))];

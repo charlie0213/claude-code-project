@@ -4,9 +4,10 @@
 // push 的格式：
 // { "ideas": [{ "title", "cat", "area", "note", "url", "need", "from": ["原始資訊 id"] }],
 //   "skip":  [{ "id": "原始資訊 id", "why": "為什麼不用整理" }] }
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { resolve, join } from 'node:path';
 import { DATABASE_URL } from '../config.js';
-import { CATS, areaNames } from '../organize.js';
+import { CATS, areaNames, readLinks } from '../organize.js';
 
 const base = (process.env.TRIP_DB || DATABASE_URL).replace(/\/+$/, ''), key = process.env.TRIP_KEY || '';
 const die = m => { console.error(m); process.exit(1); };
@@ -20,9 +21,19 @@ const raws = Object.fromEntries(Object.entries(items).filter(([, x]) => x.t === 
 const [cmd, file] = process.argv.slice(2);
 
 if (cmd === 'pull') {
+  // 截圖和影片畫面存成 jpg，讓 AI 逐張看；手機當時沒讀到的連結再試一次
+  const dir = resolve(file || 'inbox-media'), pics = {};
+  await Promise.all(Object.entries(raws).map(async ([id, x]) => {
+    if (!x.hint) x.hint = await readLinks(x.text).catch(() => '');
+    if (!x.pics || !/^[\w-]+$/.test(id)) return;
+    const r = await fetch(`${base}/trips/${key}/media/${id}.json`); if (!r.ok) die('讀不到畫面 ' + r.status);
+    const list = Object.values((await r.json()) || {}).map(s => /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(s)?.[1]).filter(Boolean);
+    mkdirSync(dir, { recursive: true });
+    pics[id] = list.map((b, i) => { const p = join(dir, `${id}-${i + 1}.jpg`); writeFileSync(p, Buffer.from(b, 'base64')); return p; });
+  }));
   console.log(JSON.stringify({
     categories: CATS, areas: areaNames,
-    waiting: Object.entries(raws).map(([id, x]) => ({ id, by: x.by, text: x.text, pageTitles: x.hint })),
+    waiting: Object.entries(raws).map(([id, x]) => ({ id, by: x.by, text: x.text, linkContent: x.hint || null, images: pics[id] || [] })),
     existing: Object.values(items).filter(x => x.t === 'idea' && x.title).map(x => ({ title: x.title, area: x.area, url: x.url })),
   }, null, 2));
 } else if (cmd === 'push' && file) {
